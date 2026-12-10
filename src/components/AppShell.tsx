@@ -1,20 +1,39 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useSyncExternalStore, type ReactNode } from "react";
-import { useBrief } from "@/engine/store/BriefProvider";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Check, LayoutGrid, MoreHorizontal, Trash2 } from "lucide-react";
+import { useActiveBriefTitle, useBrief, useBriefs } from "@/engine/store/BriefProvider";
+import { useAuth } from "@/lib/auth";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { ClarityBar } from "@/components/feedback/ClarityBar";
-import { Button } from "@/components/ui/Button";
+import { GlassButton } from "@/components/glass/GlassButton";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
-const STEPS = [
-  { label: "Intake", href: "/intake" },
-  { label: "Review", href: "/review" },
-  { label: "Interview", href: "/interview" },
-  { label: "Read-back", href: "/readback" },
-  { label: "Team", href: "/team" },
-  { label: "Hand-off", href: "/interview#handoff" },
-] as const;
+// Phase 1 is four numbered steps. Read-back and Team belong to later phases and
+// stay reachable as unnumbered trailing links.
+type Segment = { label: string; href: string; numbered: boolean };
+
+const SEGMENTS: ReadonlyArray<Segment> = [
+  { label: "Intake", href: "/intake", numbered: true },
+  { label: "Review", href: "/review", numbered: true },
+  { label: "Interview", href: "/interview", numbered: true },
+  { label: "Hand-off", href: "/interview#handoff", numbered: true },
+  { label: "Read-back", href: "/readback", numbered: false },
+  { label: "Team", href: "/team", numbered: false },
+];
+
+const EASE = "ease-[cubic-bezier(0.2,0.8,0.2,1)]";
 
 function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
@@ -27,7 +46,14 @@ function getServerHash() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { brief, clearEverything } = useBrief();
+  const activeTitle = useActiveBriefTitle();
   const pathname = usePathname();
+  const router = useRouter();
+  const { activeId } = useBriefs();
+  const { session, status: authStatus, signOut } = useAuth();
+  const identity = session?.user ?? null;
+  const [clearOpen, setClearOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   // Re-read on every render; pathname changes (client navigation) re-render this shell.
   const hash = useSyncExternalStore(
     subscribeHash,
@@ -35,7 +61,20 @@ export function AppShell({ children }: { children: ReactNode }) {
     getServerHash
   );
 
-  const projectName = brief.intake.who.trim() || "Untitled request";
+  const stepsRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    stepsRef.current
+      ?.querySelector('[aria-current="step"]')
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname, hash]);
+
+  // Landing and sign-in render without the workflow shell.
+  if (pathname === "/" || pathname?.startsWith("/signin")) {
+    return <>{children}</>;
+  }
+
+  const onDashboard = pathname === "/dashboard";
+  const projectName = activeTitle ?? "No brief open";
 
   const isActive = (href: string) => {
     const [path, fragment] = href.split("#");
@@ -45,65 +84,231 @@ export function AppShell({ children }: { children: ReactNode }) {
     return !(path === "/interview" && hash === "#handoff");
   };
 
-  const onClear = () => {
-    if (
-      window.confirm(
-        "Clear everything? This removes the brief and all answers saved in this browser."
-      )
-    ) {
-      clearEverything();
-    }
+  // Segments before the current one count as done.
+  const activeIndex = SEGMENTS.findIndex((segment) => isActive(segment.href));
+
+  const onConfirmClear = () => {
+    clearEverything();
+    setClearOpen(false);
+    router.push("/dashboard");
   };
 
+  const accountControls = identity ? (
+    <div className="flex shrink-0 items-center gap-2">
+      <Avatar size="sm">
+        <AvatarFallback className="bg-secondary font-sub text-xs font-bold text-secondary-foreground">
+          {identity.initials}
+        </AvatarFallback>
+      </Avatar>
+      <span className="sr-only">{identity.name}</span>
+      <GlassButton
+        variant="glass"
+        onClick={() => {
+          setMoreOpen(false);
+          void signOut().then(() => router.push("/"));
+        }}
+      >
+        Sign out
+      </GlassButton>
+    </div>
+  ) : authStatus === "loading" ? null : (
+    <GlassButton variant="glass" href="/signin">
+      Sign in
+    </GlassButton>
+  );
+
+  const deleteButton = activeId ? (
+    <GlassButton
+      variant="square"
+      aria-label="Delete this brief"
+      aria-haspopup="dialog"
+      onClick={() => setClearOpen(true)}
+    >
+      <Trash2 aria-hidden="true" />
+    </GlassButton>
+  ) : null;
+
   return (
-    <div className="min-h-screen bg-paper text-ink">
+    <div className="min-h-dvh bg-background text-foreground">
       <a
         href="#main"
-        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-surface focus:px-4 focus:py-2 focus:text-ink focus:outline-2 focus:outline-accent"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-foreground focus:outline-2 focus:outline-ring"
       >
         Skip to content
       </a>
-      <header className="border-b border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between">
-          <div className="flex min-w-0 flex-col">
-            <span className="font-heading text-lg font-semibold text-ink">
-              BriefReady
-            </span>
-            <span className="truncate font-sans text-sm text-muted">
-              {projectName}
-            </span>
+      <header className="glass sticky top-0 z-40 border-b border-border">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <Link
+            href="/dashboard"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-md font-display text-lg font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            BriefReady
+          </Link>
+          <GlassButton
+            variant="glass"
+            href="/dashboard"
+            aria-label="All briefs"
+            className="shrink-0 max-sm:size-11 max-sm:min-w-11 max-sm:px-0"
+          >
+            <LayoutGrid aria-hidden="true" className="size-4" />
+            <span className="max-sm:sr-only">All briefs</span>
+          </GlassButton>
+          {onDashboard ? (
+            <span className="flex-1" />
+          ) : (
+            <>
+              <span className="hidden min-w-0 flex-1 truncate font-sub text-base text-muted-foreground sm:block">
+                {projectName}
+              </span>
+              <div className="ml-auto min-w-0 shrink-0 sm:ml-0">
+                <ClarityBar compact value={brief.clarity} />
+              </div>
+            </>
+          )}
+          <div className="hidden items-center gap-3 sm:flex">
+            <ThemeToggle />
+            {accountControls}
+            {deleteButton}
           </div>
-          <ClarityBar compact value={brief.clarity} />
-          <Button variant="secondary" onClick={onClear} className="self-start md:self-auto">
-            Clear everything
-          </Button>
+          <GlassButton
+            variant="square"
+            aria-label="More"
+            aria-haspopup="dialog"
+            className="shrink-0 sm:hidden"
+            onClick={() => setMoreOpen(true)}
+          >
+            <MoreHorizontal aria-hidden="true" />
+          </GlassButton>
         </div>
-        <nav aria-label="Workflow" className="mx-auto max-w-6xl px-4 pb-3">
-          <ol className="flex flex-wrap gap-2">
-            {STEPS.map((step) => {
-              const active = isActive(step.href);
+      </header>
+      {onDashboard ? null : (
+        <nav aria-label="Workflow" className="mx-auto max-w-[1440px] px-4 pt-3">
+          <ol
+            ref={stepsRef}
+            className="flex snap-x items-center overflow-x-auto py-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden"
+          >
+            {SEGMENTS.map((segment, index) => {
+              const active = index === activeIndex;
+              const done = activeIndex !== -1 && index < activeIndex;
+              const previous = SEGMENTS[index - 1];
+              const lineFilled = activeIndex !== -1 && index <= activeIndex;
+              const number = index + 1;
               return (
-                <li key={step.href}>
+                <li key={segment.href} className="flex shrink-0 snap-start items-center">
+                  {previous ? (
+                    segment.numbered ? (
+                      <span
+                        aria-hidden="true"
+                        className="relative mx-1 h-0.5 w-6 overflow-hidden rounded-full bg-border sm:w-12"
+                      >
+                        <span
+                          className={`absolute inset-0 origin-left bg-primary transition-transform duration-[240ms] ${EASE} motion-reduce:transition-none ${
+                            lineFilled ? "scale-x-100" : "scale-x-0"
+                          }`}
+                        />
+                      </span>
+                    ) : previous.numbered ? (
+                      <span aria-hidden="true" className="mx-3 h-5 w-px bg-border" />
+                    ) : (
+                      <span aria-hidden="true" className="mx-1" />
+                    )
+                  ) : null}
                   <Link
-                    href={step.href}
+                    href={segment.href}
                     aria-current={active ? "step" : undefined}
-                    className={`inline-flex min-h-[44px] items-center rounded-md border px-3 font-sans text-sm transition duration-200 ease-out motion-reduce:transition-none active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+                    className={`group inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-2 pr-3 font-sans text-sm transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                       active
-                        ? "border-accent bg-accent text-surface font-medium"
-                        : "border-line bg-surface text-ink hover:bg-paper"
+                        ? "font-semibold text-foreground"
+                        : done
+                          ? "text-foreground hover:bg-secondary"
+                          : "text-muted-foreground hover:bg-secondary"
                     }`}
                   >
-                    {step.label}
+                    {segment.numbered ? (
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full border-2 font-sub text-xs font-bold transition-colors duration-200 motion-reduce:transition-none ${
+                          done
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : active
+                              ? "border-primary bg-card text-foreground"
+                              : "border-border bg-card text-muted-foreground"
+                        }`}
+                      >
+                        {done ? <Check className="size-4" /> : number}
+                      </span>
+                    ) : null}
+                    {done ? <span className="sr-only">Done: </span> : null}
+                    {segment.label}
                   </Link>
                 </li>
               );
             })}
           </ol>
         </nav>
-      </header>
-      <main id="main" className="mx-auto w-full max-w-6xl px-4 py-6">
+      )}
+      <main id="main" className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:py-8">
         {children}
       </main>
+
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent className="sm:hidden">
+          <DialogHeader>
+            <DialogTitle>More</DialogTitle>
+            <DialogDescription className="sr-only">
+              Theme, account and brief actions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-sans text-sm text-foreground">Theme</span>
+              <ThemeToggle />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-sans text-sm text-foreground">Account</span>
+              {accountControls}
+            </div>
+            {activeId ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-sans text-sm text-foreground">Delete this brief</span>
+                <GlassButton
+                  variant="square"
+                  aria-label="Delete this brief"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setClearOpen(true);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                </GlassButton>
+              </div>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={clearOpen} onOpenChange={setClearOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this brief?</DialogTitle>
+            <DialogDescription>
+              This only removes this brief and its answers from this browser. Your other briefs are not affected. It cannot be undone.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setClearOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={onConfirmClear}
+              className="bg-destructive text-card hover:bg-destructive/90"
+            >
+              Delete brief
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

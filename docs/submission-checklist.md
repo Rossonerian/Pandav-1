@@ -25,8 +25,8 @@ Final package from Hardhik's plan task 15, plus the production readiness gate in
 - [ ] **Eval**: 0 confirmed points without a valid quote across all fixtures; at least 80% of labelled points recovered. Verify: `tests/eval` reports both numbers. Labels in `fixtures/labels/` are not yet in the repo. Result: To be confirmed.
 - [ ] **Engine quote gate** holds: every `confirmed` point in every mock brief has evidence whose quote passes `verifyQuote`. Verify: `pnpm test` (engine unit tests, "returns true for every confirmed quote"). Last run (2026-12-10): 31 passed, 0 failed.
 - [ ] **Rollback tested** by promoting the previous deployment. Verify: in Vercel, promote the prior deployment to production, confirm `/intake` loads, then promote the latest again. Date of test: To be confirmed.
-- [ ] **Typecheck, lint, unit, contract, build** green on `main`. Verify: `pnpm typecheck`, `pnpm lint`, `pnpm test`, `pnpm build` each exit 0.
-- [ ] **No request text in logs or error reports** (SoT §2 rule 6). Verify: `grep -rn "console\." src/app/api` returns no line that logs `request` or `answer`; the contract test "does not log request text" passes.
+- [x] **Typecheck, lint, unit, contract, build** green on branch `hardhik/ui-redesign` (not yet on `main`). Evidence 2026-12-10: `typecheck` exit 0, `lint` exit 0, `test` 8 files / 68 tests passed, `build` exit 0 with 11 routes. Output: `~/.claude/run/council/2026-12-10-briefready-implement/09-test-output.txt`. Contract tests are included in `test`; the separate contract count is not broken out.
+- [ ] **No request text in logs or error reports** (SoT §2 rule 6). Verify: `grep -rn "console\." src/app/api` returns no line that logs `request` or `answer`; the contract test "does not log request text" passes. Partial evidence 2026-12-10: `grep -rn "console\." src/app src/components src/lib` returns 0 lines. The contract test is not yet confirmed, so this item stays open.
 
 ## C. Bakery run (plan Done-when, to confirm before submission)
 

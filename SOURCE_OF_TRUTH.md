@@ -28,6 +28,12 @@ BriefReady is a web app where a builder pastes one client request and gets an ev
 | Improvement 2: client read-back with Lock/Flex | | |
 | Improvement 3: team split + agent hand-off files | | |
 
+Note (accounts, out of scope): Demo sign-in (simulated, sessionStorage only, no accounts, no network) added for the demo — NEEDS APPROVAL: Hardhik + Divyansh Raj.
+
+- NEEDS APPROVAL: Hardhik + Divyansh Raj — Auth adapter layer (src/lib/auth). Default is the simulated demo (sessionStorage only, no network). An Auth.js adapter exists but is off unless NEXT_PUBLIC_AUTH_MODE=authjs. Turning it on adds real accounts and changes rule §2.6. See docs/auth.md.
+- NEEDS APPROVAL: Hardhik + Divyansh Raj — Multiple briefs saved in this browser (localStorage key briefready:v2, migrated from briefready:v1). Still no server storage or logging. Store lives in src/engine/store (Divyansh's area): please review.
+- NEEDS APPROVAL: Hardhik + Divyansh Raj — Theme: Luna palette replaced by Ink & Amber with light and dark themes (stored in localStorage key briefready:theme). Updates the palette/fonts section.
+
 ## 4. Tech stack
 
 Pin exact versions in `package.json` at repo creation (latest stable at that time). Do not add a dependency without stating why in the PR.
@@ -172,21 +178,28 @@ type ApiError = { error: { code: "BAD_INPUT" | "RATE_LIMITED" | "AI_TIMEOUT" | "
 
 ## 10. Design system
 
-Theme "Evidence Ledger" (see design canvas). Tokens live in `src/styles/tokens.css`; components use tokens only, never raw hex.
+Theme "Evidence Ledger" (see design canvas). Tokens live in `src/styles/tokens.css` (single token file, light theme only); components use tokens only, never raw hex.
 
-| Token | Value | Use |
-|---|---|---|
-| `--paper` | `#F5F6F8` | page background |
-| `--surface` | `#FFFFFF` | cards |
-| `--ink` | `#10141A` | text |
-| `--muted` | `#4A5260` | secondary text |
-| `--line` | `#DDE1E7` | borders |
-| `--accent` | `#2F4BD8` | primary actions, focus |
-| `--confirmed-fg / -bg` | `#0B6B54 / #DDF4EC` | Confirmed |
-| `--unclear-fg / -bg` | `#8A4B00 / #FFF0D6` | Unclear |
-| `--missing-fg / -bg` | `#A3123A / #FDE3EA` | Missing |
+Changed by PR hardhik/ui-redesign — needs Divyansh Raj approval (§ header rule).
 
-Fonts: Space Grotesk (headings), Inter (UI), JetBrains Mono (**quotes only**). Touch targets ≥ 44 px. All motion is wrapped in `prefers-reduced-motion`.
+| Role | Token | Value | Use |
+|---|---|---|---|
+| Background | `--background` | `#FFFFFE` | page background |
+| Foreground / headline | `--foreground` | `#272343` | headlines, text, strokes |
+| Paragraph | `--muted-foreground` | `#2D334A` | body paragraphs, secondary text |
+| Primary | `--primary` / `--primary-foreground` | `#FFD803 / #272343` | buttons, highlights |
+| Secondary | `--secondary` | `#E3F6F5` | secondary surfaces, tracks |
+| Accent (tertiary) | `--accent` | `#BAE8E8` | tertiary emphasis |
+| Border / stroke | `--border`, `--ring` | `#272343` | strokes (2 px), focus ring |
+| Card | `--card` | `#FFFFFE` | content cards (solid) |
+| Destructive | `--destructive` | `#A3123A` | errors |
+| Confirmed | `--confirmed-fg / -bg` | `#0B6B54 / #DDF4EC` | Confirmed |
+| Unclear | `--unclear-fg / -bg` | `#8A4B00 / #FFF0D6` | Unclear |
+| Missing | `--missing-fg / -bg` | `#A3123A / #FDE3EA` | Missing |
+
+Fonts: Noto Sans 700 (headings; Droid Sans substitute), Sarala (subheads), Biryani (UI/body), JetBrains Mono (**quotes only**). Touch targets ≥ 44 px. All motion is wrapped in `prefers-reduced-motion`.
+
+Components: liquidcn (shadcn registry, Base UI); liquid glass only on header, dialogs, toasts; content cards use 2px ink stroke.
 
 ## 11. Environment variables
 

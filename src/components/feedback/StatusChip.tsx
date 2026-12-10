@@ -1,5 +1,7 @@
 // STUB(Divyansh Rai): placeholder until Divyansh Rai lands real impl
-import { useState } from "react";
+import { useState, type ComponentType } from "react";
+import { Check, CircleDashed, CircleHelp, Pause, type LucideProps } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import type { Status } from "@/engine/types";
 
 export const STATUS_LABEL: Record<Status, string> = {
@@ -10,10 +12,17 @@ export const STATUS_LABEL: Record<Status, string> = {
 };
 
 const STATUS_CLASS: Record<Status, string> = {
-  confirmed: "bg-confirmed-bg text-confirmed-fg border-transparent",
-  unclear: "bg-unclear-bg text-unclear-fg border-transparent",
-  missing: "bg-missing-bg text-missing-fg border-transparent",
-  on_hold: "bg-surface text-muted border-line",
+  confirmed: "bg-confirmed-bg text-confirmed-fg border-confirmed-fg",
+  unclear: "bg-unclear-bg text-unclear-fg border-unclear-fg",
+  missing: "bg-missing-bg text-missing-fg border-missing-fg",
+  on_hold: "bg-card text-muted-foreground border-muted-foreground",
+};
+
+const STATUS_ICON: Record<Status, ComponentType<LucideProps>> = {
+  confirmed: Check,
+  unclear: CircleHelp,
+  missing: CircleDashed,
+  on_hold: Pause,
 };
 
 export function StatusChip({
@@ -30,16 +39,20 @@ export function StatusChip({
     setPrevKey(pulseKey);
     setFlips((n) => n + 1);
   }
+  const Icon = STATUS_ICON[status];
   return (
-    <span
-      key={flips}
-      className={`inline-flex min-h-[28px] items-center rounded-full border px-2.5 py-1 font-sans text-xs font-medium ${STATUS_CLASS[status]} ${
-        flips > 0
-          ? "animate-[chip-flip_240ms_ease-out] motion-reduce:animate-none"
-          : ""
+    <Badge
+      variant="outline"
+      className={`h-7 gap-1.5 border-[1.5px] px-2.5 py-1 font-sans text-xs font-medium transition-colors duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${STATUS_CLASS[status]} ${
+        flips === 0
+          ? ""
+          : flips % 2 === 1
+            ? "animate-[chip-pop-a_220ms_cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:animate-none"
+            : "animate-[chip-pop-b_220ms_cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:animate-none"
       }`}
     >
+      <Icon aria-hidden="true" className="size-3.5" />
       {STATUS_LABEL[status]}
-    </span>
+    </Badge>
   );
 }
