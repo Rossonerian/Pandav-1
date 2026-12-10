@@ -22,7 +22,7 @@ export function ClarityBar({
       <ProgressPrimitive.Root
         value={percent}
         aria-label="Clarity"
-        className={`relative flex-1 ${compact ? "max-sm:hidden" : ""}`}
+        className={`relative ${compact ? "w-24 shrink-0 max-sm:hidden" : "flex-1"}`}
       >
         <ProgressTrack className={`${compact ? "h-2" : "h-3"} border border-foreground bg-accent`}>
           <ProgressIndicator className="h-full bg-foreground transition-[width] duration-250 ease-out motion-reduce:transition-none" />
