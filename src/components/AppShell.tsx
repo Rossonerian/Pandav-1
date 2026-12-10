@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
-import { Check, MoreHorizontal } from "lucide-react";
-import { useBrief } from "@/engine/store/BriefProvider";
-import { useDemoIdentity, signOutDemo } from "@/lib/demoAuth";
+import { Check, LayoutGrid, MoreHorizontal, Trash2 } from "lucide-react";
+import { useActiveBriefTitle, useBrief, useBriefs } from "@/engine/store/BriefProvider";
+import { useAuth } from "@/lib/auth";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 import { ClarityBar } from "@/components/feedback/ClarityBar";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -19,17 +20,20 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
-const STEPS = [
-  { label: "Intake", href: "/intake" },
-  { label: "Review", href: "/review" },
-  { label: "Interview", href: "/interview" },
-  { label: "Read-back", href: "/readback" },
-  { label: "Team", href: "/team" },
-] as const;
+// Phase 1 is four numbered steps. Read-back and Team belong to later phases and
+// stay reachable as unnumbered trailing links.
+type Segment = { label: string; href: string; numbered: boolean };
 
-const HANDOFF = { label: "Hand-off", href: "/interview#handoff" } as const;
+const SEGMENTS: ReadonlyArray<Segment> = [
+  { label: "Intake", href: "/intake", numbered: true },
+  { label: "Review", href: "/review", numbered: true },
+  { label: "Interview", href: "/interview", numbered: true },
+  { label: "Hand-off", href: "/interview#handoff", numbered: true },
+  { label: "Read-back", href: "/readback", numbered: false },
+  { label: "Team", href: "/team", numbered: false },
+];
 
-const SEGMENTS: ReadonlyArray<{ label: string; href: string }> = [...STEPS, HANDOFF];
+const EASE = "ease-[cubic-bezier(0.2,0.8,0.2,1)]";
 
 function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
@@ -42,10 +46,14 @@ function getServerHash() {
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { brief, clearEverything } = useBrief();
+  const activeTitle = useActiveBriefTitle();
   const pathname = usePathname();
   const router = useRouter();
-  const identity = useDemoIdentity();
+  const { activeId } = useBriefs();
+  const { session, status: authStatus, signOut } = useAuth();
+  const identity = session?.user ?? null;
   const [clearOpen, setClearOpen] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   // Re-read on every render; pathname changes (client navigation) re-render this shell.
   const hash = useSyncExternalStore(
     subscribeHash,
@@ -65,7 +73,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     return <>{children}</>;
   }
 
-  const projectName = brief.intake.who.trim() || "Untitled request";
+  const onDashboard = pathname === "/dashboard";
+  const projectName = activeTitle ?? "No brief open";
 
   const isActive = (href: string) => {
     const [path, fragment] = href.split("#");
@@ -81,7 +90,43 @@ export function AppShell({ children }: { children: ReactNode }) {
   const onConfirmClear = () => {
     clearEverything();
     setClearOpen(false);
+    router.push("/dashboard");
   };
+
+  const accountControls = identity ? (
+    <div className="flex shrink-0 items-center gap-2">
+      <Avatar size="sm">
+        <AvatarFallback className="bg-secondary font-sub text-xs font-bold text-secondary-foreground">
+          {identity.initials}
+        </AvatarFallback>
+      </Avatar>
+      <span className="sr-only">{identity.name}</span>
+      <GlassButton
+        variant="glass"
+        onClick={() => {
+          setMoreOpen(false);
+          void signOut().then(() => router.push("/"));
+        }}
+      >
+        Sign out
+      </GlassButton>
+    </div>
+  ) : authStatus === "loading" ? null : (
+    <GlassButton variant="glass" href="/signin">
+      Sign in
+    </GlassButton>
+  );
+
+  const deleteButton = activeId ? (
+    <GlassButton
+      variant="square"
+      aria-label="Delete this brief"
+      aria-haspopup="dialog"
+      onClick={() => setClearOpen(true)}
+    >
+      <Trash2 aria-hidden="true" />
+    </GlassButton>
+  ) : null;
 
   return (
     <div className="min-h-dvh bg-background text-foreground">
@@ -91,87 +136,164 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         Skip to content
       </a>
-      <header className="glass sticky top-0 z-40 border-b border-foreground/15">
-        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-3 px-4">
-          <span className="shrink-0 font-display text-lg font-bold text-foreground">
+      <header className="glass sticky top-0 z-40 border-b border-border">
+        <div className="mx-auto flex h-14 max-w-[1440px] items-center gap-2 px-3 sm:gap-3 sm:px-4">
+          <Link
+            href="/dashboard"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-md font-display text-lg font-bold text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
             BriefReady
-          </span>
-          <span className="hidden min-w-0 flex-1 truncate font-sub text-base text-muted-foreground sm:block">
-            {projectName}
-          </span>
-          <div className="ml-auto min-w-0 shrink-0 sm:ml-0">
-            <ClarityBar compact value={brief.clarity} />
-          </div>
-          {identity ? (
-            <div className="flex shrink-0 items-center gap-2">
-              <Avatar size="sm">
-                <AvatarFallback className="bg-secondary font-sub text-xs font-bold text-secondary-foreground">
-                  {identity.initials}
-                </AvatarFallback>
-              </Avatar>
-              <span className="sr-only">{identity.name}</span>
-              <GlassButton
-                variant="glass"
-                onClick={() => {
-                  signOutDemo();
-                  router.push("/");
-                }}
-              >
-                Sign out
-              </GlassButton>
-            </div>
+          </Link>
+          <GlassButton
+            variant="glass"
+            href="/dashboard"
+            aria-label="All briefs"
+            className="shrink-0 max-sm:size-11 max-sm:min-w-11 max-sm:px-0"
+          >
+            <LayoutGrid aria-hidden="true" className="size-4" />
+            <span className="max-sm:sr-only">All briefs</span>
+          </GlassButton>
+          {onDashboard ? (
+            <span className="flex-1" />
           ) : (
-            <GlassButton variant="glass" href="/signin">
-              Sign in
-            </GlassButton>
+            <>
+              <span className="hidden min-w-0 flex-1 truncate font-sub text-base text-muted-foreground sm:block">
+                {projectName}
+              </span>
+              <div className="ml-auto min-w-0 shrink-0 sm:ml-0">
+                <ClarityBar compact value={brief.clarity} />
+              </div>
+            </>
           )}
+          <div className="hidden items-center gap-3 sm:flex">
+            <ThemeToggle />
+            {accountControls}
+            {deleteButton}
+          </div>
           <GlassButton
             variant="square"
-            aria-label="Clear saved brief"
+            aria-label="More"
             aria-haspopup="dialog"
-            onClick={() => setClearOpen(true)}
+            className="shrink-0 sm:hidden"
+            onClick={() => setMoreOpen(true)}
           >
             <MoreHorizontal aria-hidden="true" />
           </GlassButton>
         </div>
       </header>
-      <nav aria-label="Workflow" className="mx-auto max-w-[1440px] px-4 pt-2">
-        <ol ref={stepsRef} className="flex h-12 snap-x items-center gap-1 overflow-x-auto rounded-full bg-secondary p-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] lg:mx-auto lg:w-max lg:justify-center [&::-webkit-scrollbar]:hidden">
-          {SEGMENTS.map((segment, index) => {
-            const active = index === activeIndex;
-            const done = activeIndex !== -1 && index < activeIndex;
-            return (
-              <li key={segment.href} className="flex shrink-0 snap-start">
-                <Link
-                  href={segment.href}
-                  aria-current={active ? "step" : undefined}
-                  className={`inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full px-4 font-sans text-sm transition duration-200 ease-out motion-reduce:transition-none active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-0 ${
-                    active
-                      ? "border-2 border-foreground bg-primary font-medium text-primary-foreground"
-                      : done
-                        ? "text-foreground hover:bg-card"
-                        : "text-muted-foreground hover:bg-card"
-                  }`}
-                >
-                  {done ? <Check aria-hidden="true" className="size-4" /> : null}
-                  {done ? <span className="sr-only">Done: </span> : null}
-                  {segment.label}
-                </Link>
-              </li>
-            );
-          })}
-        </ol>
-      </nav>
-      <main id="main" className="mx-auto w-full max-w-[1440px] px-4 py-6">
+      {onDashboard ? null : (
+        <nav aria-label="Workflow" className="mx-auto max-w-[1440px] px-4 pt-3">
+          <ol
+            ref={stepsRef}
+            className="flex snap-x items-center overflow-x-auto py-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] [&::-webkit-scrollbar]:hidden"
+          >
+            {SEGMENTS.map((segment, index) => {
+              const active = index === activeIndex;
+              const done = activeIndex !== -1 && index < activeIndex;
+              const previous = SEGMENTS[index - 1];
+              const lineFilled = activeIndex !== -1 && index <= activeIndex;
+              const number = index + 1;
+              return (
+                <li key={segment.href} className="flex shrink-0 snap-start items-center">
+                  {previous ? (
+                    segment.numbered ? (
+                      <span
+                        aria-hidden="true"
+                        className="relative mx-1 h-0.5 w-6 overflow-hidden rounded-full bg-border sm:w-12"
+                      >
+                        <span
+                          className={`absolute inset-0 origin-left bg-primary transition-transform duration-[240ms] ${EASE} motion-reduce:transition-none ${
+                            lineFilled ? "scale-x-100" : "scale-x-0"
+                          }`}
+                        />
+                      </span>
+                    ) : previous.numbered ? (
+                      <span aria-hidden="true" className="mx-3 h-5 w-px bg-border" />
+                    ) : (
+                      <span aria-hidden="true" className="mx-1" />
+                    )
+                  ) : null}
+                  <Link
+                    href={segment.href}
+                    aria-current={active ? "step" : undefined}
+                    className={`group inline-flex min-h-11 items-center gap-2 whitespace-nowrap rounded-full px-2 pr-3 font-sans text-sm transition-colors duration-200 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
+                      active
+                        ? "font-semibold text-foreground"
+                        : done
+                          ? "text-foreground hover:bg-secondary"
+                          : "text-muted-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    {segment.numbered ? (
+                      <span
+                        aria-hidden="true"
+                        className={`inline-flex size-7 shrink-0 items-center justify-center rounded-full border-2 font-sub text-xs font-bold transition-colors duration-200 motion-reduce:transition-none ${
+                          done
+                            ? "border-primary bg-primary text-primary-foreground"
+                            : active
+                              ? "border-primary bg-card text-foreground"
+                              : "border-border bg-card text-muted-foreground"
+                        }`}
+                      >
+                        {done ? <Check className="size-4" /> : number}
+                      </span>
+                    ) : null}
+                    {done ? <span className="sr-only">Done: </span> : null}
+                    {segment.label}
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
+        </nav>
+      )}
+      <main id="main" className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:py-8">
         {children}
       </main>
+
+      <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
+        <DialogContent className="sm:hidden">
+          <DialogHeader>
+            <DialogTitle>More</DialogTitle>
+            <DialogDescription className="sr-only">
+              Theme, account and brief actions.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-sans text-sm text-foreground">Theme</span>
+              <ThemeToggle />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-sans text-sm text-foreground">Account</span>
+              {accountControls}
+            </div>
+            {activeId ? (
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-sans text-sm text-foreground">Delete this brief</span>
+                <GlassButton
+                  variant="square"
+                  aria-label="Delete this brief"
+                  aria-haspopup="dialog"
+                  onClick={() => {
+                    setMoreOpen(false);
+                    setClearOpen(true);
+                  }}
+                >
+                  <Trash2 aria-hidden="true" />
+                </GlassButton>
+              </div>
+            ) : null}
+          </div>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={clearOpen} onOpenChange={setClearOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Clear everything?</DialogTitle>
+            <DialogTitle>Delete this brief?</DialogTitle>
             <DialogDescription>
-              This removes the brief and all answers saved in this browser. It cannot be undone.
+              This only removes this brief and its answers from this browser. Your other briefs are not affected. It cannot be undone.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -180,9 +302,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
             <Button
               onClick={onConfirmClear}
-              className="border-2 border-foreground bg-destructive text-card hover:bg-destructive/90"
+              className="bg-destructive text-card hover:bg-destructive/90"
             >
-              Clear everything
+              Delete brief
             </Button>
           </DialogFooter>
         </DialogContent>

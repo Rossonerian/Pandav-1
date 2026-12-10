@@ -2,16 +2,32 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Backdrop, GlassButton, GlassPanel } from "@/components/glass";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { demoIdentityFor, parseProvider, signInDemo } from "@/lib/demoAuth";
+import { useAuth } from "@/lib/auth";
+import { demoIdentityFor, parseProvider } from "@/lib/demoAuth";
 
 function ConsentCard() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const provider = parseProvider(searchParams.get("p"));
   const [busy, setBusy] = useState(false);
+  const { mode, signIn } = useAuth();
+  const skipConsent = mode === "authjs" && provider !== null;
+
+  // Auth.js mode: the provider shows its own consent screen, so go straight there.
+  useEffect(() => {
+    if (skipConsent && provider !== null) void signIn(provider, { callbackUrl: "/intake" });
+  }, [skipConsent, provider, signIn]);
+
+  if (skipConsent) {
+    return (
+      <div className="flex flex-col gap-6 p-6 text-foreground" role="status">
+        <h1 className="font-display text-3xl font-bold leading-tight">Redirecting…</h1>
+      </div>
+    );
+  }
 
   if (provider === null) {
     return (
@@ -32,8 +48,7 @@ function ConsentCard() {
   const handleAllow = () => {
     if (busy) return;
     setBusy(true);
-    signInDemo(provider);
-    router.push("/intake");
+    void signIn(provider, { callbackUrl: "/intake" }).then(() => router.push("/intake"));
   };
 
   return (

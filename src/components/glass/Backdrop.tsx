@@ -4,12 +4,37 @@ import dynamic from "next/dynamic";
 import { useEffect, useState, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
-// Luna palette fed into AcidSquares' own props.
-const LUNA = {
-  color: "#011C40",
-  accentColor: "#A7EBF2",
-  secondaryColor: "#26658C",
+// AcidSquares needs colour strings, so the theme tokens are read from the
+// document. The values below are only a fallback (dark theme) if a token is unreadable.
+const FALLBACK = {
+  color: "#14110F",
+  accentColor: "#F2A93B",
+  secondaryColor: "#27221E",
 } as const;
+
+type BackdropColors = { color: string; accentColor: string; secondaryColor: string };
+
+function readColors(): BackdropColors {
+  const style = getComputedStyle(document.documentElement);
+  const read = (name: string, fallback: string) => style.getPropertyValue(name).trim() || fallback;
+  return {
+    color: read("--background", FALLBACK.color),
+    accentColor: read("--brand-amber", FALLBACK.accentColor),
+    secondaryColor: read("--secondary", FALLBACK.secondaryColor),
+  };
+}
+
+function useThemeColors(): BackdropColors | null {
+  const [colors, setColors] = useState<BackdropColors | null>(null);
+  useEffect(() => {
+    const update = () => setColors(readColors());
+    update();
+    const observer = new MutationObserver(update);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => observer.disconnect();
+  }, []);
+  return colors;
+}
 
 const AcidSquares = dynamic(() => import("@/components/AcidSquares"), {
   ssr: false,
@@ -45,27 +70,28 @@ export interface BackdropProps {
 }
 
 /**
- * Full-bleed animated backdrop behind children. The navy gradient is always
+ * Full-bleed animated backdrop behind children. The themed gradient is always
  * painted underneath, so it is the visible fallback while the WebGL chunk
  * loads, when WebGL2 is unavailable, and in SSR.
  */
 export function Backdrop({ intensity = 1, className, children }: BackdropProps) {
   const reduced = useReducedMotion();
   const webgl = useWebglSupport();
+  const colors = useThemeColors();
   const opacity = Math.min(1, Math.max(0, intensity));
 
   return (
     <div className={cn("relative isolate min-h-dvh overflow-hidden", className)}>
       <div
         aria-hidden="true"
-        className="absolute inset-0 -z-10 bg-[linear-gradient(160deg,#011C40_0%,#023859_100%)]"
+        className="absolute inset-0 -z-10 bg-[linear-gradient(160deg,var(--background)_0%,var(--card)_100%)]"
       />
-      {webgl ? (
+      {webgl && colors ? (
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
           <AcidSquares
-            color={LUNA.color}
-            accentColor={LUNA.accentColor}
-            secondaryColor={LUNA.secondaryColor}
+            color={colors.color}
+            accentColor={colors.accentColor}
+            secondaryColor={colors.secondaryColor}
             opacity={opacity}
             paused={reduced}
             speed={reduced ? 0 : 0.6}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import SignInPage from "@/app/signin/page";
@@ -88,6 +88,12 @@ describe("/signin", () => {
     );
   });
 
+  it("shows the Simulated sign-in badge in demo mode and renders providers from useAuth", () => {
+    render(<SignInPage />);
+    expect(screen.getByText("Simulated sign-in")).toBeTruthy();
+    expect(screen.getAllByRole("link", { name: /^Continue with .* \(demo\)$/ })).toHaveLength(2);
+  });
+
   it("does not write any identity to storage on render", () => {
     render(<SignInPage />);
     expect(window.sessionStorage.getItem(KEY)).toBeNull();
@@ -114,7 +120,7 @@ describe("/signin", () => {
 });
 
 describe("/signin/consent", () => {
-  it("with p=google shows Allow and keeps storage empty until Allow is pressed", () => {
+  it("with p=google shows Allow and keeps storage empty until Allow is pressed", async () => {
     nav.query = "p=google";
     render(<ConsentPage />);
 
@@ -126,7 +132,7 @@ describe("/signin/consent", () => {
 
     const stored = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null");
     expect(stored.provider).toBe("google");
-    expect(nav.push).toHaveBeenCalledWith("/intake");
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/intake"));
   });
 
   it("with an unknown provider shows the unknown message and no Allow button", () => {

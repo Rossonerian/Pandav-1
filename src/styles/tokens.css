@@ -1,34 +1,84 @@
-/* Single token source (SOURCE_OF_TRUTH.md §10). Luna palette, dark navy theme.
- * Text pairs checked >= 4.5:1 (see report). Status pairs always carry glyph + word. */
+/* Single token source (SOURCE_OF_TRUTH.md §10). "Ink & Amber" palette.
+ * Light is the default (:root); dark applies with the `.dark` class on <html>.
+ * Text pairs checked >= 4.5:1, ring >= 3:1 (see report). Status pairs always carry glyph + word.
+ * Raw colour values live only in this file. */
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
-  --background: #011c40;
-  --foreground: #f4fbfc;
-  --card: #023859;
-  --card-foreground: #f4fbfc;
-  --popover: #023859;
-  --popover-foreground: #f4fbfc;
-  --primary: #a7ebf2;
-  --primary-foreground: #011c40;
-  --secondary: #26658c;
-  --secondary-foreground: #f4fbfc;
-  --muted: #023859;
-  --muted-foreground: #cfe9ee;
-  --accent: #54acbf;
-  --accent-foreground: #011c40;
-  --destructive: #ff8a8a;
-  --border: rgba(167, 235, 242, 0.28);
-  --input: #54acbf;
-  --ring: #a7ebf2;
+  --background: #faf7f2;
+  --foreground: #1c1917;
+  --card: #ffffff;
+  --card-foreground: #1c1917;
+  --popover: #ffffff;
+  --popover-foreground: #1c1917;
+  --elevated: #f3eee6;
+  --primary: #b45309;
+  --primary-foreground: #ffffff;
+  --secondary: #f3eee6;
+  --secondary-foreground: #1c1917;
+  --muted: #f3eee6;
+  --muted-foreground: #6b6259;
+  --accent: #f3eee6;
+  --accent-foreground: #1c1917;
+  --destructive: #b3412a;
+  --border: rgba(28, 25, 23, 0.12);
+  --input: rgba(28, 25, 23, 0.32);
+  --ring: #b45309;
   --radius: 0.75rem;
 
-  --confirmed-fg: #9ff0d2;
-  --confirmed-bg: #024a47;
-  --unclear-fg: #ffd98a;
-  --unclear-bg: #473508;
-  --missing-fg: #ffa3b5;
-  --missing-bg: #4a1a2a;
-  --on-hold-fg: #c9d9ff;
-  --on-hold-bg: #1d2f57;
+  /* Decorative fills only (never text): same amber in both themes. */
+  --brand-amber: #f2a93b;
+
+  --status-confirmed: #3a7549;
+  --status-unclear: #8a5a00;
+  --status-missing: #b3412a;
+  --status-tint: 6%;
+
+  /* Glass surfaces. */
+  --glass: color-mix(in oklab, var(--card) 80%, transparent);
+  --glass-highlight: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --glass-shadow: 0 1px 2px rgba(28, 25, 23, 0.06), 0 8px 24px rgba(28, 25, 23, 0.08);
+
+  /* Legacy status names used by chips, marks and editor surfaces. */
+  --confirmed-fg: var(--status-confirmed);
+  --confirmed-bg: color-mix(in oklab, var(--status-confirmed) var(--status-tint), var(--card));
+  --unclear-fg: var(--status-unclear);
+  --unclear-bg: color-mix(in oklab, var(--status-unclear) var(--status-tint), var(--card));
+  --missing-fg: var(--status-missing);
+  --missing-bg: color-mix(in oklab, var(--status-missing) var(--status-tint), var(--card));
+  --on-hold-fg: var(--muted-foreground);
+  --on-hold-bg: var(--muted);
+}
+
+.dark {
+  color-scheme: dark;
+
+  --background: #14110f;
+  --foreground: #f5efe6;
+  --card: #1e1a17;
+  --card-foreground: #f5efe6;
+  --popover: #1e1a17;
+  --popover-foreground: #f5efe6;
+  --elevated: #27221e;
+  --primary: #f2a93b;
+  --primary-foreground: #1a1206;
+  --secondary: #27221e;
+  --secondary-foreground: #f5efe6;
+  --muted: #27221e;
+  --muted-foreground: #b8aea2;
+  --accent: #2e2721;
+  --accent-foreground: #f5efe6;
+  --destructive: #e07a5f;
+  --border: rgba(245, 239, 230, 0.12);
+  --input: rgba(245, 239, 230, 0.28);
+  --ring: #f2a93b;
+
+  --status-confirmed: #8fb996;
+  --status-unclear: #e9c46a;
+  --status-missing: #e07a5f;
+  --status-tint: 14%;
+
+  --glass: color-mix(in oklab, var(--card) 72%, transparent);
+  --glass-highlight: color-mix(in oklab, var(--foreground) 12%, transparent);
+  --glass-shadow: none;
 }

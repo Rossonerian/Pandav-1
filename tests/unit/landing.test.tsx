@@ -6,6 +6,8 @@ import Home from "@/app/page";
 
 // The glass layer uses WebGL and liquid-glass chunks that jsdom cannot run.
 // Swap them for plain elements so the landing markup is what gets tested.
+vi.mock("@/components/theme/ThemeToggle", () => ({ ThemeToggle: () => null }));
+
 vi.mock("@/components/glass", async () => {
   const React = await import("react");
   return {

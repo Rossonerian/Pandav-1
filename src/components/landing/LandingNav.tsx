@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { GlassButton, GlassPanel } from "@/components/glass";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
 
 export function LandingNav() {
   return (
@@ -36,6 +37,7 @@ export function LandingNav() {
                 Sign in
               </GlassButton>
             </span>
+            <ThemeToggle className="hidden sm:inline-flex" />
             <GlassButton href="/intake" variant="primary">
               Try the demo
             </GlassButton>

@@ -34,23 +34,20 @@ type SquareProps =
 export type GlassButtonProps = LinkProps | ButtonProps | SquareProps;
 
 const BASE =
-  "group relative isolate inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold whitespace-nowrap no-underline outline-none transition-transform duration-200 ease-out select-none active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-[#A7EBF2] focus-visible:ring-offset-[3px] focus-visible:ring-offset-[#011C40] aria-disabled:pointer-events-none aria-disabled:opacity-50 disabled:pointer-events-none disabled:opacity-50";
+  "group relative isolate inline-flex min-h-11 items-center justify-center gap-2 rounded-full px-5 text-sm font-semibold whitespace-nowrap no-underline outline-none transition-transform duration-200 ease-out select-none active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-[3px] focus-visible:ring-offset-background aria-disabled:pointer-events-none aria-disabled:opacity-50 disabled:pointer-events-none disabled:opacity-50";
 
+const GLASS_TINT =
+  "bg-card/80 group-hover:bg-card";
+
+// Primary is a solid amber fill (same in both themes via tokens); glass/square are a
+// translucent card surface with a hairline border and foreground text.
 const VARIANT: Record<GlassButtonVariant, { root: string; tint: string }> = {
-  // Contrast (WCAG): primary #011C40 on ice ~12.9:1. glass #F4FBFC over
-  // navy 0.6 on the worst-case ice backdrop #A7EBF2 ~5.2:1 (alpha >= 0.6 needed).
   primary: {
-    root: "text-[#011C40]",
-    tint: "bg-[rgba(167,235,242,0.9)] group-hover:bg-[rgba(167,235,242,1)]",
+    root: "text-primary-foreground",
+    tint: "bg-primary group-hover:bg-[color-mix(in_oklab,var(--primary),var(--foreground)_8%)]",
   },
-  glass: {
-    root: "text-[#F4FBFC]",
-    tint: "bg-[rgba(1,28,64,0.6)] group-hover:bg-[rgba(1,28,64,0.7)]",
-  },
-  square: {
-    root: "size-11 min-w-11 p-0 text-[#F4FBFC]",
-    tint: "bg-[rgba(1,28,64,0.6)] group-hover:bg-[rgba(1,28,64,0.7)]",
-  },
+  glass: { root: "text-foreground", tint: GLASS_TINT },
+  square: { root: "size-11 min-w-11 p-0 text-foreground", tint: GLASS_TINT },
 };
 
 /**
@@ -72,7 +69,12 @@ export function GlassButton(props: GlassButtonProps) {
     <>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 rounded-[inherit] border border-[var(--border)] bg-[color-mix(in_oklab,var(--background)_60%,transparent)] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-md"
+        className={cn(
+          "pointer-events-none absolute inset-0 rounded-[inherit] border backdrop-blur-md",
+          variant === "primary"
+            ? "border-transparent"
+            : "border-border shadow-[inset_0_1px_0_var(--glass-highlight)]",
+        )}
       />
       <span
         aria-hidden="true"

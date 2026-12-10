@@ -4,6 +4,9 @@ import { useState } from "react";
 import { useBrief } from "@/engine/store/BriefProvider";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyBriefState } from "../_components/EmptyBriefState";
+import { PageHeader } from "../_components/PageHeader";
+import { GlassButton } from "@/components/glass/GlassButton";
 import { RequestHighlights } from "@/components/feedback/RequestHighlights";
 import { BriefEditor } from "./BriefEditor";
 import { HandoffPanel } from "./HandoffPanel";
@@ -29,16 +32,20 @@ export default function InterviewPage() {
     );
   }
 
+  if (brief.request.trim().length === 0) return <EmptyBriefState />;
+
   return (
-    <div className="mx-auto max-w-7xl">
-      <header className="mb-6">
-        <h1 className="font-display text-3xl font-bold leading-10 text-foreground">
-          Interview
-        </h1>
-        <p className="mt-1 font-sans text-base text-muted-foreground">
-          Answer one question at a time. Your brief updates as you go.
-        </p>
-      </header>
+    <div className="mx-auto max-w-7xl space-y-6 sm:space-y-8">
+      <PageHeader
+        step={3}
+        title="Interview"
+        description="Answer one question at a time. Your brief updates as you go."
+        action={
+          <GlassButton variant="glass" href="/interview#handoff">
+            Go to hand-off
+          </GlassButton>
+        }
+      />
 
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)_360px]">
         <section

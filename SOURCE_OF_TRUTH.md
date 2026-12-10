@@ -30,6 +30,10 @@ BriefReady is a web app where a builder pastes one client request and gets an ev
 
 Note (accounts, out of scope): Demo sign-in (simulated, sessionStorage only, no accounts, no network) added for the demo — NEEDS APPROVAL: Hardhik + Divyansh Raj.
 
+- NEEDS APPROVAL: Hardhik + Divyansh Raj — Auth adapter layer (src/lib/auth). Default is the simulated demo (sessionStorage only, no network). An Auth.js adapter exists but is off unless NEXT_PUBLIC_AUTH_MODE=authjs. Turning it on adds real accounts and changes rule §2.6. See docs/auth.md.
+- NEEDS APPROVAL: Hardhik + Divyansh Raj — Multiple briefs saved in this browser (localStorage key briefready:v2, migrated from briefready:v1). Still no server storage or logging. Store lives in src/engine/store (Divyansh's area): please review.
+- NEEDS APPROVAL: Hardhik + Divyansh Raj — Theme: Luna palette replaced by Ink & Amber with light and dark themes (stored in localStorage key briefready:theme). Updates the palette/fonts section.
+
 ## 4. Tech stack
 
 Pin exact versions in `package.json` at repo creation (latest stable at that time). Do not add a dependency without stating why in the PR.

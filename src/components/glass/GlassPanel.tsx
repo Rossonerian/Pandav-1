@@ -22,7 +22,7 @@ export interface GlassPanelProps {
 // Shown on SSR, before the liquid-glass chunk loads, and as the layout
 // placeholder so nothing jumps when the real surface mounts.
 const FALLBACK =
-  "rounded-[24px] border border-[rgba(167,235,242,0.35)] bg-[rgba(167,235,242,0.10)] [backdrop-filter:blur(14px)_saturate(1.4)] [-webkit-backdrop-filter:blur(14px)_saturate(1.4)]";
+  "rounded-[24px] border border-border bg-[var(--glass)] shadow-[var(--glass-shadow)] [backdrop-filter:blur(14px)_saturate(1.4)] [-webkit-backdrop-filter:blur(14px)_saturate(1.4)]";
 
 function useLiquidGlass(): LiquidGlassComponent | null {
   const [component, setComponent] = useState<LiquidGlassComponent | null>(null);

@@ -175,7 +175,7 @@ export function HandoffPanel() {
                     tabIndex={0}
                     role="region"
                     aria-label={`${item.filename} preview`}
-                    className={`max-h-96 overflow-auto rounded-lg border-2 border-foreground bg-background p-4 pt-16 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                    className={`max-h-96 overflow-auto rounded-lg border border-border bg-background p-4 pt-16 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                       isJson
                         ? "font-mono text-[13px] leading-5"
                         : "font-sans text-sm leading-[22px] whitespace-pre-wrap"

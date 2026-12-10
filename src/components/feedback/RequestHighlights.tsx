@@ -3,12 +3,14 @@ import type { KeyboardEvent, ReactNode } from "react";
 import type { Point, Status } from "@/engine/types";
 import { STATUS_LABEL } from "./StatusChip";
 
+// Text is always text-foreground (>= 11:1 on every tint in both themes); status shows as a
+// faint tint plus a 2px status-coloured underline (>= 4.8:1 against the tint).
 // Evidence underline (decoration) and light background per status. Never colour alone:
 // the status word is always shown in the hover/focus badge and in the sr-only text.
 const MARK_CLASS: Record<Status, string> = {
-  confirmed: "bg-confirmed-bg decoration-confirmed-fg",
-  unclear: "bg-unclear-bg decoration-unclear-fg",
-  missing: "bg-missing-bg decoration-missing-fg",
+  confirmed: "bg-[var(--confirmed-bg)] decoration-[var(--status-confirmed)]",
+  unclear: "bg-[var(--unclear-bg)] decoration-[var(--status-unclear)]",
+  missing: "bg-[var(--missing-bg)] decoration-[var(--status-missing)]",
   on_hold: "bg-card decoration-muted-foreground",
 };
 

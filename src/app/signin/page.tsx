@@ -7,6 +7,7 @@ import { Backdrop, GlassButton, GlassPanel } from "@/components/glass";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
+import { useAuth, type AuthProviderId } from "@/lib/auth";
 
 // Generic marks, not brand logos. Decorative only.
 function ProviderMark({ kind }: { kind: "google" | "github" }) {
@@ -23,11 +24,20 @@ function ProviderMark({ kind }: { kind: "google" | "github" }) {
 
 export default function SignInPage() {
   const router = useRouter();
+  const { mode, providers, signIn } = useAuth();
+  const isDemo = mode === "demo";
+  const oauthProviders = providers.filter((p) => p.id !== "email") as { id: Exclude<AuthProviderId, "email">; label: string }[];
+  const hasEmail = providers.some((p) => p.id === "email");
 
   function handleEmailSubmit(event: FormEvent<HTMLFormElement>) {
-    // The typed address is deliberately not read, stored or sent.
     event.preventDefault();
-    router.push("/signin/consent?p=email");
+    if (isDemo) {
+      // The typed address is deliberately not read, stored or sent in demo mode.
+      router.push("/signin/consent?p=email");
+      return;
+    }
+    const email = String(new FormData(event.currentTarget).get("email") ?? "");
+    void signIn("email", { email, callbackUrl: "/intake" });
   }
 
   return (
@@ -41,45 +51,66 @@ export default function SignInPage() {
             </header>
 
             <div className="flex flex-col gap-3">
-              <GlassButton href="/signin/consent?p=google" variant="glass" className="w-full">
-                <ProviderMark kind="google" />
-                Continue with Google (demo)
-              </GlassButton>
-              <GlassButton href="/signin/consent?p=github" variant="glass" className="w-full">
-                <ProviderMark kind="github" />
-                Continue with GitHub (demo)
-              </GlassButton>
+              {oauthProviders.map((p) =>
+                isDemo ? (
+                  <GlassButton key={p.id} href={`/signin/consent?p=${p.id}`} variant="glass" className="w-full">
+                    <ProviderMark kind={p.id} />
+                    Continue with {p.label}
+                  </GlassButton>
+                ) : (
+                  <GlassButton
+                    key={p.id}
+                    variant="glass"
+                    className="w-full"
+                    onClick={() => void signIn(p.id, { callbackUrl: "/intake" })}
+                  >
+                    <ProviderMark kind={p.id} />
+                    Continue with {p.label}
+                  </GlassButton>
+                ),
+              )}
             </div>
 
-            <div className="flex items-center gap-3 font-sub text-sm text-muted-foreground">
-              <Separator className="flex-1 bg-foreground/30" />
-              <span>or</span>
-              <Separator className="flex-1 bg-foreground/30" />
-            </div>
+            {hasEmail ? (
+              <>
+                <div className="flex items-center gap-3 font-sub text-sm text-muted-foreground">
+                  <Separator className="flex-1 bg-foreground/30" />
+                  <span>or</span>
+                  <Separator className="flex-1 bg-foreground/30" />
+                </div>
 
-            <form className="flex flex-col gap-3" onSubmit={handleEmailSubmit}>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="signin-email" className="font-sub text-foreground">
-                  Email
-                </Label>
-                <Input
-                  id="signin-email"
-                  name="email"
-                  type="email"
-                  required
-                  autoComplete="email"
-                  placeholder="you@studio.com"
-                  className="min-h-11 bg-background/90 text-foreground"
-                />
-              </div>
-              <GlassButton type="submit" variant="primary" className="w-full">
-                Send magic link (demo)
-              </GlassButton>
-            </form>
+                <form className="flex flex-col gap-3" onSubmit={handleEmailSubmit}>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="signin-email" className="font-sub text-foreground">
+                      Email
+                    </Label>
+                    <Input
+                      id="signin-email"
+                      name="email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      placeholder="you@studio.com"
+                      className="min-h-11 bg-background/90 text-foreground"
+                    />
+                  </div>
+                  <GlassButton type="submit" variant="primary" className="w-full">
+                    {isDemo ? "Send magic link (demo)" : "Send magic link"}
+                  </GlassButton>
+                </form>
+              </>
+            ) : null}
 
-            <p className="font-sans text-sm text-muted-foreground">
-              This is a simulated sign-in. Nothing is sent.
-            </p>
+            {isDemo ? (
+              <>
+                <span className="font-sub inline-flex w-fit items-center rounded-full bg-foreground/10 px-3 py-1 text-xs font-semibold text-foreground">
+                  Simulated sign-in
+                </span>
+                <p className="font-sans text-sm text-muted-foreground">
+                  This is a simulated sign-in. Nothing is sent.
+                </p>
+              </>
+            ) : null}
 
             <Link
               href="/intake"

@@ -12,7 +12,7 @@ import {
  *
  * | Property            | Meaning                                   |
  * | ------------------- | ----------------------------------------- |
- * | `--glass-color`     | Tint colour (white in light, near-black in dark) |
+ * | `--glass`           | Tint colour (theme token, card over transparent) |
  * | `--glass-tint`      | 0–1 tint amount                            |
  * | `--glass-frost`     | 0–1 share of the blurred backdrop          |
  * | `--glass-blur`      | Gaussian blur radius (px)                  |

@@ -42,12 +42,13 @@ export function StatusChip({
   const Icon = STATUS_ICON[status];
   return (
     <Badge
-      key={flips}
       variant="outline"
-      className={`h-7 gap-1.5 border-[1.5px] px-2.5 py-1 font-sans text-xs font-medium ${STATUS_CLASS[status]} ${
-        flips > 0
-          ? "animate-[chip-flip_240ms_ease-out] motion-reduce:animate-none"
-          : ""
+      className={`h-7 gap-1.5 border-[1.5px] px-2.5 py-1 font-sans text-xs font-medium transition-colors duration-200 ease-[cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:transition-none ${STATUS_CLASS[status]} ${
+        flips === 0
+          ? ""
+          : flips % 2 === 1
+            ? "animate-[chip-pop-a_220ms_cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:animate-none"
+            : "animate-[chip-pop-b_220ms_cubic-bezier(0.2,0.8,0.2,1)] motion-reduce:animate-none"
       }`}
     >
       <Icon aria-hidden="true" className="size-3.5" />

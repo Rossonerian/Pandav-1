@@ -3,7 +3,7 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
-@custom-variant dark (&:is(.dark *));
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme inline {
   --color-background: var(--background);
@@ -30,6 +30,11 @@
   --color-unclear-bg: var(--unclear-bg);
   --color-missing-fg: var(--missing-fg);
   --color-missing-bg: var(--missing-bg);
+  --color-status-confirmed: var(--status-confirmed);
+  --color-status-unclear: var(--status-unclear);
+  --color-status-missing: var(--status-missing);
+  --color-brand-amber: var(--brand-amber);
+  --color-elevated: var(--elevated);
   --font-display: 'Capri', var(--font-cormorant), serif;
   --font-accent: 'Red Velvet', var(--font-pinyon), cursive;
   --font-sub: var(--font-montserrat), 'Montserrat', sans-serif;
@@ -97,9 +102,7 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
-  --glass-color: rgb(1 28 64);
   --glass-tint: 0.72;
-  --glass-highlight: rgb(244 251 252 / 0.12);
   --glass-frost: 0.4;
   --glass-blur: 9px;
   --glass-saturate: 1.4;
@@ -141,9 +144,9 @@
 
 @layer utilities {
   .glass {
-    --glass: rgba(1, 28, 64, 0.72);
     background: var(--glass);
-    border-color: rgba(167, 235, 242, 0.22);
+    border-color: var(--border);
+    box-shadow: var(--glass-shadow);
     -webkit-backdrop-filter: var(--glass-filter, blur(18px) saturate(1.4));
     backdrop-filter: var(--glass-filter, blur(18px) saturate(1.4));
   }
@@ -154,7 +157,7 @@
 
 @supports not (backdrop-filter: blur(1px)) {
   .glass {
-    background: rgba(1, 28, 64, 0.92);
+    background: color-mix(in oklab, var(--card) 92%, transparent);
   }
 }
 
@@ -170,14 +173,75 @@
   }
 }
 
-/* Content cards: solid, 2px ink stroke, hard offset shadow (C6). Overrides .glass. */
+/* Content cards: calm SaaS surface. 1px border, soft shadow in light, none in dark
+   (bg-card on bg-background carries the elevation). Overrides .glass. */
 @layer utilities {
   .stroke-card {
-    border: 2px solid var(--foreground);
-    border-radius: var(--radius);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
     background: var(--card);
-    box-shadow: 4px 4px 0 0 var(--foreground);
+    box-shadow: 0 1px 2px rgba(28, 25, 23, 0.06), 0 4px 16px rgba(28, 25, 23, 0.05);
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+  }
+  .dark .stroke-card {
+    box-shadow: none;
+  }
+  .stroke-card-interactive {
+    transition: box-shadow 200ms ease-out, border-color 200ms ease-out, transform 200ms ease-out;
+  }
+  .stroke-card-interactive:hover {
+    border-color: color-mix(in oklab, var(--foreground) 20%, transparent);
+    box-shadow: 0 2px 4px rgba(28, 25, 23, 0.07), 0 8px 24px rgba(28, 25, 23, 0.09);
+  }
+  .dark .stroke-card-interactive:hover {
+    box-shadow: none;
+  }
+}
+
+/* ---------------------------------------------------------------------------
+   Workspace motion. transform/opacity only (plus width on the clarity bar).
+   Easing cubic-bezier(0.2, 0.8, 0.2, 1), 120-240ms. The global
+   prefers-reduced-motion rule above disables all of it; components also add
+   motion-reduce:animate-none. No looping decorative animation here.
+   ------------------------------------------------------------------------- */
+@keyframes page-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Two identical keyframes so a status change can restart the pop by alternating names. */
+@keyframes chip-pop-a {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+@keyframes chip-pop-b {
+  0% { transform: scale(1); }
+  50% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+@keyframes check-draw {
+  to {
+    stroke-dashoffset: 0;
   }
 }

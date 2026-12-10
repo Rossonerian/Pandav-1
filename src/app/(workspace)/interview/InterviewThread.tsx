@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Check } from "lucide-react";
+import { CheckDraw } from "@/components/motion/CheckDraw";
 import {
   diffBriefs,
   followUpDepth,
@@ -77,6 +79,8 @@ export function InterviewThread({
   const [stopped, setStopped] = useState(false);
   const [keepRefining, setKeepRefining] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
+  const [selectedReply, setSelectedReply] = useState<string | null>(null);
+  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const abortRef = useRef<AbortController | null>(null);
   const answerRef = useRef<HTMLInputElement | null>(null);
@@ -260,10 +264,28 @@ export function InterviewThread({
         setChangeLine((line) => `${line ?? ""} Follow-up unavailable.`.trim());
       } finally {
         setSubmitting(false);
+        setSelectedReply(null);
       }
     },
     [currentQuestion, submitting, brief, dispatch]
   );
+
+  useEffect(
+    () => () => {
+      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
+    },
+    []
+  );
+
+  // Show the pressed/selected state for a beat before the answer advances the thread.
+  const pickReply = (reply: string) => {
+    if (submitting || selectedReply) return;
+    setSelectedReply(reply);
+    const reduced =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    replyTimerRef.current = setTimeout(() => void submitAnswer(reply), reduced ? 0 : 160);
+  };
 
   const handleAskClient = useCallback(() => {
     if (!currentQuestion || submitting) return;
@@ -336,7 +358,8 @@ export function InterviewThread({
       </div>
 
       {isStopped ? (
-        <Card className="stroke-card gap-5 p-6">
+        <Card className="stroke-card gap-5 rounded-xl p-6">
+          {!stopped && mustOpen === 0 ? <CheckDraw /> : null}
           <div className="flex flex-col gap-1">
             <h3 className="font-sub text-2xl leading-8 font-bold text-foreground">
               {stopped
@@ -387,8 +410,14 @@ export function InterviewThread({
           )}
 
           <div className="flex flex-wrap gap-3">
-            <GlassButton variant="primary" href="/readback">
+            <GlassButton variant="primary" href="/interview#handoff">
+              Hand-off
+            </GlassButton>
+            <GlassButton variant="glass" href="/readback">
               Continue to read-back
+            </GlassButton>
+            <GlassButton variant="glass" href="/dashboard">
+              Dashboard
             </GlassButton>
             <GlassButton
               variant="glass"
@@ -450,7 +479,10 @@ export function InterviewThread({
           </div>
         </Card>
       ) : currentQuestion ? (
-        <Card className="stroke-card gap-4 p-6">
+        <Card
+          key={currentQuestion.id}
+          className="stroke-card animate-[rise-in_180ms_cubic-bezier(0.2,0.8,0.2,1)_both] gap-4 rounded-xl p-6 motion-reduce:animate-none"
+        >
           <div className="flex flex-wrap items-center gap-2">
             <Badge variant="secondary">
               {QUESTION_TYPE_LABEL[currentQuestion.type]}
@@ -476,10 +508,15 @@ export function InterviewThread({
                 <GlassButton
                   key={reply}
                   variant="glass"
-                  disabled={submitting}
-                  className="w-full justify-start px-4"
-                  onClick={() => void submitAnswer(reply)}
+                  disabled={submitting && selectedReply !== reply}
+                  className={`w-full justify-start px-4 ${
+                    selectedReply === reply ? "scale-[0.98] ring-2 ring-ring" : ""
+                  }`}
+                  onClick={() => pickReply(reply)}
                 >
+                  {selectedReply === reply ? (
+                    <Check aria-hidden="true" className="size-4" />
+                  ) : null}
                   {reply}
                 </GlassButton>
               ))}
