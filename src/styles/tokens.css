@@ -1,0 +1,14 @@
+:root {
+  --paper: #F5F6F8;
+  --surface: #FFFFFF;
+  --ink: #10141A;
+  --muted: #4A5260;
+  --line: #DDE1E7;
+  --accent: #2F4BD8;
+  --confirmed-fg: #0B6B54;
+  --confirmed-bg: #DDF4EC;
+  --unclear-fg: #8A4B00;
+  --unclear-bg: #FFF0D6;
+  --missing-fg: #A3123A;
+  --missing-bg: #FDE3EA;
+}
