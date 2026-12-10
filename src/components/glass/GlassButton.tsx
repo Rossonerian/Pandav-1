@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { MouseEvent, ReactNode } from "react";
+import { useSyncExternalStore, type MouseEvent, type ReactNode } from "react";
 import GlassSurface from "@/components/GlassSurface";
 import { cn } from "@/lib/utils";
 
@@ -54,6 +54,22 @@ const VARIANT: Record<GlassButtonVariant, { root: string; tint: string }> = {
   },
 };
 
+const REDUCED_QUERY = "(prefers-reduced-motion: reduce)";
+
+function subscribeReduced(cb: () => void) {
+  const mq = window.matchMedia(REDUCED_QUERY);
+  mq.addEventListener("change", cb);
+  return () => mq.removeEventListener("change", cb);
+}
+
+function usePrefersReducedMotion() {
+  return useSyncExternalStore(
+    subscribeReduced,
+    () => window.matchMedia(REDUCED_QUERY).matches,
+    () => false
+  );
+}
+
 /**
  * A real <button> or next/link <Link>. The liquid surface is a decorative,
  * aria-hidden background layer inside it, so keyboard and screen reader
@@ -63,18 +79,22 @@ export function GlassButton(props: GlassButtonProps) {
   const { className, children, disabled, onClick } = props;
   const variant: GlassButtonVariant = props.variant ?? "primary";
   const style = VARIANT[variant];
-  const classes = cn(BASE, style.root, className);
+  const reduceMotion = usePrefersReducedMotion();
+  const wraps = typeof className === "string" && /(^|\s)w-full(\s|$)/.test(className);
+  const classes = cn(BASE, style.root, wraps && "h-auto min-h-11 py-2 text-left whitespace-normal", className);
   const ariaLabel = props["aria-label"];
 
   const layers = (
     <>
       <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
-        <GlassSurface
-          width="100%"
-          height="100%"
-          borderRadius={999}
-          style={{ position: "absolute", inset: 0 }}
-        />
+        {!reduceMotion && (
+          <GlassSurface
+            width="100%"
+            height="100%"
+            borderRadius={999}
+            style={{ position: "absolute", inset: 0 }}
+          />
+        )}
       </span>
       <span
         aria-hidden="true"

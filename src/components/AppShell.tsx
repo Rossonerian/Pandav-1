@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Check, MoreHorizontal } from "lucide-react";
 import { useBrief } from "@/engine/store/BriefProvider";
 import { useDemoIdentity, signOutDemo } from "@/lib/demoAuth";
@@ -53,6 +53,13 @@ export function AppShell({ children }: { children: ReactNode }) {
     getServerHash
   );
 
+  const stepsRef = useRef<HTMLOListElement>(null);
+  useEffect(() => {
+    stepsRef.current
+      ?.querySelector('[aria-current="step"]')
+      ?.scrollIntoView({ inline: "center", block: "nearest" });
+  }, [pathname, hash]);
+
   // Landing and sign-in render without the workflow shell.
   if (pathname === "/" || pathname?.startsWith("/signin")) {
     return <>{children}</>;
@@ -77,7 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
+    <div className="min-h-dvh bg-background text-foreground">
       <a
         href="#main"
         className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-card focus:px-4 focus:py-2 focus:text-foreground focus:outline-2 focus:outline-ring"
@@ -89,10 +96,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span className="shrink-0 font-display text-lg font-bold text-foreground">
             BriefReady
           </span>
-          <span className="min-w-0 flex-1 truncate font-sub text-base text-muted-foreground">
+          <span className="hidden min-w-0 flex-1 truncate font-sub text-base text-muted-foreground sm:block">
             {projectName}
           </span>
-          <div className="min-w-0 shrink max-sm:[&>div]:min-w-0 max-sm:[&>div>span:last-child]:hidden">
+          <div className="ml-auto min-w-0 shrink-0 sm:ml-0">
             <ClarityBar compact value={brief.clarity} />
           </div>
           {identity ? (
@@ -120,7 +127,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
           <GlassButton
             variant="square"
-            aria-label="More actions"
+            aria-label="Clear saved brief"
+            aria-haspopup="dialog"
             onClick={() => setClearOpen(true)}
           >
             <MoreHorizontal aria-hidden="true" />
@@ -128,7 +136,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <nav aria-label="Workflow" className="mx-auto max-w-[1440px] px-4 pt-2">
-        <ol className="flex h-12 snap-x items-center gap-1 overflow-x-auto rounded-full bg-secondary p-1 [scrollbar-width:none] lg:mx-auto lg:w-max lg:justify-center [&::-webkit-scrollbar]:hidden">
+        <ol ref={stepsRef} className="flex h-12 snap-x items-center gap-1 overflow-x-auto rounded-full bg-secondary p-1 [scrollbar-width:none] max-sm:[mask-image:linear-gradient(to_right,black_85%,transparent)] lg:mx-auto lg:w-max lg:justify-center [&::-webkit-scrollbar]:hidden">
           {SEGMENTS.map((segment, index) => {
             const active = index === activeIndex;
             const done = activeIndex !== -1 && index < activeIndex;
@@ -137,7 +145,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 <Link
                   href={segment.href}
                   aria-current={active ? "step" : undefined}
-                  className={`inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full px-4 font-sans text-sm transition duration-200 ease-out motion-reduce:transition-none active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${
+                  className={`inline-flex h-11 items-center gap-1.5 whitespace-nowrap rounded-full px-4 font-sans text-sm transition duration-200 ease-out motion-reduce:transition-none active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:ring-offset-0 ${
                     active
                       ? "border-2 border-foreground bg-primary font-medium text-primary-foreground"
                       : done

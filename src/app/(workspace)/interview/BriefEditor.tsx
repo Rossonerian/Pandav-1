@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Pencil } from "lucide-react";
+import { ChevronDown, Pencil } from "lucide-react";
 import {
   briefToMarkdown,
   buildChecklist,
@@ -225,9 +225,13 @@ export function BriefEditor({
                           )}
 
                           {point.status === "confirmed" && point.evidence?.quote && (
-                            <details className="mt-1">
-                              <summary className="flex min-h-11 cursor-pointer items-center font-sans text-sm text-muted-foreground">
+                            <details className="group mt-1">
+                              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 rounded-sm font-sans text-sm text-muted-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                                 Evidence
+                                <ChevronDown
+                                  aria-hidden="true"
+                                  className="size-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+                                />
                               </summary>
                               <p className="rounded-md bg-background px-3 py-2 font-mono text-[13px] leading-5 text-muted-foreground">
                                 &ldquo;{point.evidence.quote}&rdquo;

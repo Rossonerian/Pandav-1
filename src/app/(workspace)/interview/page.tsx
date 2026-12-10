@@ -15,7 +15,7 @@ export default function InterviewPage() {
 
   if (!hydrated) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
         <span className="sr-only" role="status">
           Loading your brief
         </span>
@@ -30,7 +30,7 @@ export default function InterviewPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
+    <div className="mx-auto max-w-7xl">
       <header className="mb-6">
         <h1 className="font-display text-3xl font-bold leading-10 text-foreground">
           Interview
@@ -43,7 +43,7 @@ export default function InterviewPage() {
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)_360px]">
         <section
           aria-labelledby="request-pane-heading"
-          className="order-2 flex min-w-0 flex-col gap-3 lg:sticky lg:top-6 lg:order-none lg:self-start"
+          className="order-2 flex min-w-0 flex-col gap-3 lg:sticky lg:top-20 lg:order-none lg:self-start"
         >
           <h2
             id="request-pane-heading"

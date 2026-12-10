@@ -1,6 +1,6 @@
 export function Privacy() {
   return (
-    <section id="privacy" aria-labelledby="privacy-title" className="bg-background px-5 py-24 md:px-8">
+    <section id="privacy" aria-labelledby="privacy-title" className="scroll-mt-24 bg-background px-5 py-24 md:px-8">
       <div className="mx-auto max-w-4xl">
         <h2 id="privacy-title" className="font-display text-[clamp(36px,5vw,64px)] leading-tight text-foreground">
           Private by design.

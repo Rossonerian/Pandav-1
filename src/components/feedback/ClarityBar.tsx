@@ -15,24 +15,24 @@ export function ClarityBar({
   const percent = Math.round(safe * 100);
 
   return (
-    <div className={`flex items-center gap-3 ${compact ? "min-w-[180px]" : "w-full"}`}>
+    <div className={`flex items-center gap-3 ${compact ? "min-w-0" : "w-full"}`}>
       <span className="shrink-0 font-sans text-sm font-medium text-foreground">
         Clarity {percent}%
       </span>
       <ProgressPrimitive.Root
         value={percent}
         aria-label="Clarity"
-        className="relative flex-1"
+        className={`relative flex-1 ${compact ? "max-sm:hidden" : ""}`}
       >
         <ProgressTrack className={`${compact ? "h-2" : "h-3"} border border-foreground bg-accent`}>
-          <ProgressIndicator className="h-full bg-foreground transition-all duration-250 ease-out motion-reduce:transition-none" />
+          <ProgressIndicator className="h-full bg-foreground transition-[width] duration-250 ease-out motion-reduce:transition-none" />
           <span
             aria-hidden="true"
-            className="absolute inset-y-0 left-[80%] w-0.5 bg-foreground"
+            className="absolute inset-y-0 left-[80%] w-1 bg-background ring-1 ring-foreground"
           />
         </ProgressTrack>
       </ProgressPrimitive.Root>
-      <span className="shrink-0 font-sans text-xs text-muted-foreground">
+      <span className="hidden shrink-0 font-sans text-xs text-muted-foreground sm:inline">
         Target {TARGET_PERCENT}%
       </span>
     </div>

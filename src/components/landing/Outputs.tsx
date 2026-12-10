@@ -48,6 +48,8 @@ const OUTPUTS: {
 export function Outputs() {
   return (
     <section aria-label="Outputs" className="bg-background px-5 pb-24 md:px-8">
+      <h2 className="sr-only">What you get</h2>
+      <p className="mx-auto mb-4 max-w-6xl text-xs text-muted-foreground">Example</p>
       <ul className="mx-auto grid max-w-6xl gap-6 md:grid-cols-3">
         {OUTPUTS.map((output) => (
           <li key={output.title}>

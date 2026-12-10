@@ -24,6 +24,16 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { STATUS_LABEL, StatusChip } from "@/components/feedback/StatusChip";
 
+function friendlyError(code: string): string {
+  if (code === "AI_TIMEOUT" || code === "AbortError") {
+    return "The AI took too long. Try again.";
+  }
+  if (code === "AI_INVALID") {
+    return "Got an unexpected answer. Try again.";
+  }
+  return "Something went wrong. Try again.";
+}
+
 const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   pin_down: "Pin down",
   cut: "Keep or cut",
@@ -69,6 +79,8 @@ export function InterviewThread({
   const [retryCount, setRetryCount] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const answerRef = useRef<HTMLInputElement | null>(null);
+  const shouldFocusRef = useRef(false);
 
   const currentQuestion =
     brief.questions.find((q) => q.askedTo === "me" && !q.answer) ?? null;
@@ -79,6 +91,13 @@ export function InterviewThread({
     : nextPoint(brief, skippedIds);
   const isStopped =
     stopped || autoStopped || (!currentQuestion && !candidatePoint);
+
+  useEffect(() => {
+    if (shouldFocusRef.current && currentQuestion) {
+      shouldFocusRef.current = false;
+      answerRef.current?.focus({ preventScroll: true });
+    }
+  }, [currentQuestion]);
 
   useEffect(() => {
     onActivePointChange(currentQuestion?.pointId ?? null);
@@ -203,6 +222,7 @@ export function InterviewThread({
         setChangeLine("Noted, nothing changed.");
       }
       setAnswerText("");
+      shouldFocusRef.current = true;
 
       try {
         const res = await fetch("/api/followup", {
@@ -232,9 +252,12 @@ export function InterviewThread({
               },
             });
           }
+        } else {
+          setChangeLine((line) => `${line ?? ""} Follow-up unavailable.`.trim());
         }
       } catch {
-        // Follow-up errors are ignored silently; answer is already saved.
+        // Answer is already saved; tell the user the follow-up did not load.
+        setChangeLine((line) => `${line ?? ""} Follow-up unavailable.`.trim());
       } finally {
         setSubmitting(false);
       }
@@ -383,9 +406,13 @@ export function InterviewThread({
           <p className="font-sans text-base text-foreground">
             We couldn&apos;t load the next question. Your answers are saved.
           </p>
-          <p className="font-sans text-xs text-muted-foreground">
-            Code: {error.code}
+          <p className="font-sans text-sm text-muted-foreground">
+            {friendlyError(error.code)}
           </p>
+          <details className="font-sans text-xs text-muted-foreground">
+            <summary className="cursor-pointer">Details</summary>
+            <span>Code: {error.code}</span>
+          </details>
           <div className="flex flex-wrap gap-2">
             <GlassButton
               variant="primary"
@@ -472,8 +499,8 @@ export function InterviewThread({
             </label>
             <Input
               id="interview-answer"
+              ref={answerRef}
               type="text"
-              autoFocus
               value={answerText}
               onChange={(e) => setAnswerText(e.target.value)}
               disabled={submitting}
@@ -510,14 +537,17 @@ export function InterviewThread({
               onClick={handleAskClient}
             >
               Ask the client
-              <kbd className="rounded border border-border px-1.5 font-sans text-xs text-muted-foreground">
+              <kbd className="hidden rounded md:inline [@media(hover:none)]:hidden border border-border px-1.5 font-sans text-xs text-muted-foreground">
                 ⌥A
               </kbd>
             </Button>
             <GlassButton
               variant="glass"
               disabled={submitting}
-              onClick={() => skip(currentQuestion.pointId)}
+              onClick={() => {
+                shouldFocusRef.current = true;
+                skip(currentQuestion.pointId);
+              }}
             >
               Skip this question
             </GlassButton>
@@ -525,14 +555,17 @@ export function InterviewThread({
         </Card>
       ) : null}
 
-      {changeLine && (
-        <p
-          aria-live="polite"
-          className="self-start rounded-full bg-secondary px-3 py-1.5 font-sans text-sm text-secondary-foreground"
-        >
-          {changeLine}
-        </p>
-      )}
+      <p
+        role="status"
+        aria-live="polite"
+        className={
+          changeLine
+            ? "self-start rounded-full bg-secondary px-3 py-1.5 font-sans text-sm text-secondary-foreground"
+            : "sr-only"
+        }
+      >
+        {changeLine ?? ""}
+      </p>
 
       {earlierQuestions.length > 0 && (
         <Accordion className="bg-card">

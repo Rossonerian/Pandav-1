@@ -95,12 +95,12 @@ function renderMark(
         MARK_CLASS[point.status]
       } ${interactive ? "cursor-pointer" : ""} ${
         isFocused ? "bg-primary text-primary-foreground" : ""
-      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2`}
+      } focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background`}
     >
       {quote}
       <span
         aria-hidden="true"
-        className={`pointer-events-none absolute -top-7 left-0 z-10 hidden items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] px-2 py-0.5 font-sans text-xs font-medium group-hover:inline-flex group-focus-visible:inline-flex ${
+        className={`pointer-events-none absolute top-full left-0 mt-1 z-10 hidden items-center gap-1 whitespace-nowrap rounded-full border-[1.5px] px-2 py-0.5 font-sans text-xs font-medium group-hover:inline-flex group-focus-visible:inline-flex ${
           BADGE_CLASS[point.status]
         }`}
       >

@@ -168,6 +168,6 @@
 }
 
 .glass-surface:focus-visible {
-  outline: 2px solid light-dark(#007aff, #0a84ff);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }

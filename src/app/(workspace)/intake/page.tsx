@@ -2,6 +2,7 @@
 
 import { useBrief } from "@/engine/store/BriefProvider";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { GlassButton } from "@/components/glass/GlassButton";
 
 const ROWS = [
@@ -11,7 +12,17 @@ const ROWS = [
 ] as const;
 
 export default function IntakePage() {
-  const { brief } = useBrief();
+  const { brief, hydrated } = useBrief();
+  if (!hydrated) {
+    return (
+      <section className="space-y-6" aria-busy="true">
+        <h1 className="font-display text-[32px] font-bold leading-10 text-foreground">Intake</h1>
+        <Skeleton className="h-40 w-full" />
+        <Skeleton className="h-36 w-full" />
+      </section>
+    );
+  }
+
   const hasRequest = brief.request.trim().length > 0;
 
   return (
@@ -35,7 +46,7 @@ export default function IntakePage() {
                 return (
                   <li key={row.key} className="flex min-h-11 items-center justify-between gap-4 px-4 py-3">
                     <span className="font-sans text-base text-foreground">{row.label}</span>
-                    <span className="min-w-0 truncate text-right font-sans text-base text-muted-foreground">
+                    <span className="min-w-0 break-words text-right font-sans text-base text-muted-foreground">
                       {value || "Not set"}
                     </span>
                   </li>

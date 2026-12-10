@@ -9,7 +9,7 @@ const STEPS = [
 
 export function HowItWorks() {
   return (
-    <section id="how" aria-labelledby="how-title" className="bg-background px-5 py-24 md:px-8">
+    <section id="how" aria-labelledby="how-title" className="scroll-mt-24 bg-background px-5 py-24 md:px-8">
       <div className="mx-auto max-w-6xl">
         <p className="font-sub text-sm uppercase tracking-[.08em] text-primary">The loop</p>
         <h2 id="how-title" className="mt-3 font-display text-[clamp(36px,5vw,64px)] leading-tight text-foreground">
@@ -27,7 +27,7 @@ export function HowItWorks() {
         <div className="mt-10 flex flex-wrap items-center gap-4">
           <p className="text-sm text-foreground">Each answer updates the brief and the clarity score.</p>
           <GlassButton href="/intake" variant="glass">
-            Try it now
+            Try the demo
           </GlassButton>
         </div>
       </div>

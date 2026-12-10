@@ -58,7 +58,7 @@ export default function ReviewPage() {
             <ToggleGroupItem
               key={f}
               value={f}
-              className="min-h-11 rounded-full border-2 border-foreground px-4 font-sans text-sm transition-colors duration-200 ease-out motion-reduce:transition-none data-[state=on]:bg-primary data-[state=on]:text-primary-foreground"
+              className="min-h-11 rounded-full border-2 border-foreground px-4 font-sans text-sm transition-colors duration-200 ease-out motion-reduce:transition-none aria-pressed:bg-primary aria-pressed:text-primary-foreground data-[pressed]:bg-primary data-[pressed]:text-primary-foreground"
             >
               {f === "all" ? "All" : STATUS_LABEL[f]} ({countFor(f)})
             </ToggleGroupItem>
@@ -104,7 +104,11 @@ function PointRow({ point }: { point: Point }) {
       </div>
       <Accordion>
         <AccordionItem value={point.id}>
-          <AccordionTrigger className="min-h-11 font-sans">Evidence</AccordionTrigger>
+          <AccordionTrigger
+            aria-label={`Evidence for ${point.id}`}
+            className="min-h-11 font-sans"
+          >
+            Evidence</AccordionTrigger>
           <AccordionContent>
             {quote ? (
               <blockquote className="border-l-2 border-foreground pl-3 font-mono text-sm leading-relaxed text-foreground">

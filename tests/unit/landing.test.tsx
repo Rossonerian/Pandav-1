@@ -82,10 +82,9 @@ describe("Landing page", () => {
 
   it("links Try the demo to /intake and Sign in to /signin in the nav", () => {
     render(<Home />);
-    expect(screen.getByRole("link", { name: "Try the demo" }).getAttribute("href")).toBe(
-      "/intake",
-    );
-    expect(screen.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/signin");
+    const nav = within(screen.getByRole("navigation", { name: "Primary" }));
+    expect(nav.getByRole("link", { name: "Try the demo" }).getAttribute("href")).toBe("/intake");
+    expect(nav.getByRole("link", { name: "Sign in" }).getAttribute("href")).toBe("/signin");
   });
 
   it("lists the four loop steps in #how", () => {

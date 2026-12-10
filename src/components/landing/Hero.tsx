@@ -1,4 +1,3 @@
-import { ArrowRight } from "lucide-react";
 import { Backdrop, GlassButton } from "@/components/glass";
 import { ClarityCard } from "./ClarityCard";
 
@@ -30,17 +29,14 @@ export function Hero() {
           <GlassButton href="/intake" variant="primary">
             Start with a sample request
           </GlassButton>
-          <GlassButton href="/intake" variant="square" aria-label="Start with a sample request">
-            <ArrowRight aria-hidden="true" className="size-5" />
-          </GlassButton>
           <a
             href="#how"
-            className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-foreground underline-offset-4 transition-opacity hover:underline active:opacity-80 motion-reduce:transition-none"
+            className="inline-flex min-h-11 items-center px-2 text-sm font-semibold text-foreground underline-offset-4 transition-opacity hover:underline active:opacity-80 motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
             See how it works
           </a>
         </div>
-        <div className="mt-6 md:absolute md:bottom-12 md:right-8 md:mt-0">
+        <div className="mt-6 lg:absolute lg:bottom-12 lg:right-8 lg:mt-0">
           <ClarityCard />
         </div>
       </section>

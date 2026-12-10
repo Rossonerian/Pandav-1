@@ -9,28 +9,28 @@ export function Footer() {
             <p className="font-sub text-sm uppercase tracking-[.08em] text-primary">Navigate</p>
             <ul className="mt-4 space-y-2">
               <li>
-                <a href="#how" className="inline-flex min-h-11 min-w-11 items-center text-base text-foreground underline-offset-4 hover:underline">
+                <a href="#how" className="inline-flex min-h-11 min-w-11 items-center text-base text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   How it works
                 </a>
               </li>
               <li>
-                <a href="#privacy" className="inline-flex min-h-11 min-w-11 items-center text-base text-foreground underline-offset-4 hover:underline">
+                <a href="#privacy" className="inline-flex min-h-11 min-w-11 items-center text-base text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
                   Privacy
                 </a>
               </li>
               <li>
-                <Link href="/intake" className="inline-flex min-h-11 min-w-11 items-center text-base text-foreground underline-offset-4 hover:underline">
-                  Demo
+                <Link href="/intake" className="inline-flex min-h-11 min-w-11 items-center text-base text-foreground underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+                  Try the demo
                 </Link>
               </li>
             </ul>
           </nav>
           <div>
             <p className="font-sub text-sm uppercase tracking-[.08em] text-primary">Product</p>
-            <ul className="mt-4 space-y-2 text-base text-foreground">
-              <li className="min-h-11 py-2">Brief</li>
-              <li className="min-h-11 py-2">Client email</li>
-              <li className="min-h-11 py-2">Checklist</li>
+            <ul className="mt-4 space-y-2 text-base text-muted-foreground">
+              <li>Brief</li>
+              <li>Client email</li>
+              <li>Checklist</li>
             </ul>
           </div>
         </div>

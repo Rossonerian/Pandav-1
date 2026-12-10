@@ -34,10 +34,10 @@ export default function SignInPage() {
     <Backdrop>
       <main className="relative flex min-h-dvh items-center justify-center p-4">
         <GlassPanel as="section" className="w-full max-w-md">
-          <div className="flex flex-col gap-6 p-6 text-background">
+          <div className="flex flex-col gap-6 p-6 text-foreground">
             <header className="flex flex-col gap-1">
               <h1 className="font-display text-3xl font-bold leading-tight">Sign in to BriefReady</h1>
-              <p className="font-sub text-sm text-background/80">Demo workspace</p>
+              <p className="font-sub text-sm text-muted-foreground">Demo workspace</p>
             </header>
 
             <div className="flex flex-col gap-3">
@@ -51,15 +51,15 @@ export default function SignInPage() {
               </GlassButton>
             </div>
 
-            <div className="flex items-center gap-3 font-sub text-sm text-background/80">
-              <Separator className="flex-1 bg-background/30" />
+            <div className="flex items-center gap-3 font-sub text-sm text-muted-foreground">
+              <Separator className="flex-1 bg-foreground/30" />
               <span>or</span>
-              <Separator className="flex-1 bg-background/30" />
+              <Separator className="flex-1 bg-foreground/30" />
             </div>
 
             <form className="flex flex-col gap-3" onSubmit={handleEmailSubmit}>
               <div className="flex flex-col gap-2">
-                <Label htmlFor="signin-email" className="font-sub text-background">
+                <Label htmlFor="signin-email" className="font-sub text-foreground">
                   Email
                 </Label>
                 <Input
@@ -77,13 +77,13 @@ export default function SignInPage() {
               </GlassButton>
             </form>
 
-            <p className="font-sans text-sm text-background/80">
+            <p className="font-sans text-sm text-muted-foreground">
               This is a simulated sign-in. Nothing is sent.
             </p>
 
             <Link
               href="/intake"
-              className="font-sub flex min-h-11 items-center justify-center rounded-full text-sm font-semibold text-background underline underline-offset-4 outline-none transition-transform duration-200 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-[3px] focus-visible:ring-offset-foreground motion-reduce:active:scale-100"
+              className="font-sub flex min-h-11 items-center justify-center rounded-full text-sm font-semibold text-foreground underline underline-offset-4 outline-none transition-transform duration-200 active:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-[3px] focus-visible:ring-offset-background motion-reduce:active:scale-100"
             >
               Skip and try the app
             </Link>

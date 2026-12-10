@@ -15,11 +15,11 @@ function ConsentCard() {
 
   if (provider === null) {
     return (
-      <div className="flex flex-col gap-6 p-6 text-background">
+      <div className="flex flex-col gap-6 p-6 text-foreground">
         <h1 className="font-display text-3xl font-bold leading-tight">Unknown sign-in option.</h1>
         <Link
           href="/signin"
-          className="font-sub flex min-h-11 items-center justify-center rounded-full text-sm font-semibold text-background underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-[3px] focus-visible:ring-offset-foreground"
+          className="font-sub flex min-h-11 items-center justify-center rounded-full text-sm font-semibold text-foreground underline underline-offset-4 outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-[3px] focus-visible:ring-offset-background"
         >
           Back to sign in
         </Link>
@@ -37,12 +37,12 @@ function ConsentCard() {
   };
 
   return (
-    <div className="flex flex-col gap-6 p-6 text-background">
+    <div className="flex flex-col gap-6 p-6 text-foreground">
       <header className="flex flex-col gap-1">
         <h1 className="font-display text-3xl font-bold leading-tight">BriefReady wants to:</h1>
       </header>
 
-      <ul className="flex flex-col gap-2 font-sans text-base text-background/90">
+      <ul className="flex flex-col gap-2 font-sans text-base text-foreground/90">
         <li className="flex gap-2">
           <span aria-hidden="true">•</span>
           See your name and email
@@ -53,7 +53,7 @@ function ConsentCard() {
         </li>
       </ul>
 
-      <div className="flex items-center gap-3 rounded-2xl bg-background/10 p-3">
+      <div className="flex items-center gap-3 rounded-2xl bg-foreground/10 p-3">
         <Avatar className="size-11">
           <AvatarFallback className="bg-primary font-sub text-sm font-semibold text-primary-foreground">
             {identity.initials}
@@ -61,7 +61,7 @@ function ConsentCard() {
         </Avatar>
         <div className="flex min-w-0 flex-col">
           <span className="font-sub truncate text-sm font-semibold">{identity.name}</span>
-          <span className="font-sans truncate text-sm text-background/80">{identity.email}</span>
+          <span className="font-sans truncate text-sm text-muted-foreground">{identity.email}</span>
         </div>
       </div>
 

@@ -114,7 +114,7 @@ export function HandoffPanel() {
           await new Promise((resolve) => setTimeout(resolve, 200));
         }
       }
-      show("Downloaded all 5 hand-off files");
+      show(`Started ${exportsList.length} downloads`);
     } finally {
       setDownloadingAll(false);
     }
@@ -173,6 +173,8 @@ export function HandoffPanel() {
                   </div>
                   <pre
                     tabIndex={0}
+                    role="region"
+                    aria-label={`${item.filename} preview`}
                     className={`max-h-96 overflow-auto rounded-lg border-2 border-foreground bg-background p-4 pt-16 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
                       isJson
                         ? "font-mono text-[13px] leading-5"

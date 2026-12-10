@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Cormorant_Garamond,
   JetBrains_Mono,
@@ -51,6 +51,12 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: "BriefReady",
+};
+
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: "#011C40",
+  colorScheme: "dark",
 };
 
 export default function RootLayout({
