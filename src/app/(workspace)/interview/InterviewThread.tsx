@@ -1,7 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import Link from "next/link";
 import {
   diffBriefs,
   followUpDepth,
@@ -11,8 +10,18 @@ import {
   type QuestionType,
 } from "@/engine";
 import { useBrief } from "@/engine/store/BriefProvider";
-import { Button, buttonStyles } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { GlassButton } from "@/components/glass/GlassButton";
+import { Card } from "@/components/ui/card";
+import {
+  Accordion,
+  AccordionContent,
+  AccordionItem,
+  AccordionTrigger,
+} from "@/components/ui/accordion";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { STATUS_LABEL, StatusChip } from "@/components/feedback/StatusChip";
 
 const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
@@ -274,119 +283,111 @@ export function InterviewThread({
     on_hold: brief.points.filter((p) => p.status === "on_hold").length,
   };
 
+  const mustOpen = brief.points.filter(
+    (p) =>
+      p.priority === "must" &&
+      (p.status === "unclear" || p.status === "missing")
+  ).length;
+
   return (
-    <section aria-labelledby="interview-thread-heading" className="flex flex-col gap-4">
+    <section
+      aria-labelledby="interview-thread-heading"
+      className="flex flex-col gap-4"
+    >
       <div className="flex items-center justify-between gap-2">
         <h2
           id="interview-thread-heading"
-          className="font-heading text-lg font-semibold text-ink"
+          className="font-display text-xl font-bold text-foreground"
         >
-          Interview
+          Question
         </h2>
         {!isStopped && (
-          <Button
-            type="button"
-            variant="ghost"
+          <GlassButton
+            variant="glass"
+            className="ml-auto"
             onClick={() => setStopped(true)}
           >
             Stop interview
-          </Button>
+          </GlassButton>
         )}
       </div>
 
-      {earlierQuestions.length > 0 && (
-        <details className="rounded-lg border border-line bg-surface p-3">
-          <summary className="cursor-pointer font-sans text-sm font-medium text-ink">
-            Earlier questions ({earlierQuestions.length})
-          </summary>
-          <ul className="mt-3 flex flex-col gap-3 border-t border-line pt-3">
-            {earlierQuestions.map((q) => (
-              <li key={q.id} className="text-sm">
-                <p className="font-medium text-ink">{q.text}</p>
-                <p className="mt-1 text-muted">
-                  {q.askedTo === "client"
-                    ? "Asked the client"
-                    : q.answer}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-
-      {changeLine && (
-        <p
-          aria-live="polite"
-          className="rounded-md border border-line bg-paper px-3 py-2 font-sans text-sm text-ink"
-        >
-          {changeLine}
-        </p>
-      )}
-
       {isStopped ? (
-        <Card className="p-5">
-          <h3 className="font-heading text-base font-semibold text-ink">
-            {stopped ? "Interview stopped" : "Brief is ready"}
-          </h3>
-          <p className="mt-1 font-sans text-sm text-muted">
-            Clarity {Math.round(brief.clarity * 100)}%
-          </p>
-          <dl className="mt-4 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
-            <div className="rounded-md bg-confirmed-bg px-3 py-2 text-confirmed-fg">
-              <dt className="text-xs">Confirmed</dt>
-              <dd className="font-semibold">{counts.confirmed}</dd>
+        <Card className="stroke-card gap-5 p-6">
+          <div className="flex flex-col gap-1">
+            <h3 className="font-sub text-2xl leading-8 font-bold text-foreground">
+              {stopped
+                ? "Interview stopped"
+                : mustOpen > 0
+                  ? `Interview finished with ${mustOpen} must points still unclear`
+                  : "Brief is ready for review"}
+            </h3>
+          </div>
+
+          <div className="flex items-end gap-3">
+            <p className="font-display text-5xl leading-none font-bold text-foreground">
+              {Math.round(brief.clarity * 100)}%
+            </p>
+            <p className="pb-1 font-sans text-sm text-muted-foreground">
+              clarity
+            </p>
+          </div>
+
+          <dl className="grid grid-cols-2 gap-3">
+            <div className="rounded-lg bg-confirmed-bg p-3 text-confirmed-fg">
+              <dt className="font-sans text-sm">Confirmed</dt>
+              <dd className="font-display text-2xl font-bold">{counts.confirmed}</dd>
             </div>
-            <div className="rounded-md bg-unclear-bg px-3 py-2 text-unclear-fg">
-              <dt className="text-xs">Unclear</dt>
-              <dd className="font-semibold">{counts.unclear}</dd>
+            <div className="rounded-lg bg-unclear-bg p-3 text-unclear-fg">
+              <dt className="font-sans text-sm">Unclear</dt>
+              <dd className="font-display text-2xl font-bold">{counts.unclear}</dd>
             </div>
-            <div className="rounded-md bg-missing-bg px-3 py-2 text-missing-fg">
-              <dt className="text-xs">Missing</dt>
-              <dd className="font-semibold">{counts.missing}</dd>
+            <div className="rounded-lg bg-missing-bg p-3 text-missing-fg">
+              <dt className="font-sans text-sm">Missing</dt>
+              <dd className="font-display text-2xl font-bold">{counts.missing}</dd>
             </div>
-            <div className="rounded-md border border-line bg-paper px-3 py-2 text-muted">
-              <dt className="text-xs">On hold</dt>
-              <dd className="font-semibold">{counts.on_hold}</dd>
+            <div className="rounded-lg border border-border bg-background p-3 text-foreground">
+              <dt className="font-sans text-sm">On hold</dt>
+              <dd className="font-display text-2xl font-bold">{counts.on_hold}</dd>
             </div>
           </dl>
 
           {brief.clientQuestions.length > 0 && (
-            <div className="mt-4">
-              <h4 className="font-sans text-sm font-medium text-ink">
-                Client questions
-              </h4>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
+            <div className="rounded-lg bg-secondary p-4 text-secondary-foreground">
+              <h4 className="font-sub text-lg font-bold">Client questions</h4>
+              <ol className="mt-2 list-decimal space-y-1 pl-5 font-sans text-sm">
                 {brief.clientQuestions.map((cq, idx) => (
                   <li key={`${cq}-${idx}`}>{cq}</li>
                 ))}
-              </ul>
+              </ol>
             </div>
           )}
 
-          <div className="mt-5 flex flex-wrap gap-3">
-            <Link href="/readback" className={buttonStyles("primary")}>
+          <div className="flex flex-wrap gap-3">
+            <GlassButton variant="primary" href="/readback">
               Continue to read-back
-            </Link>
-            <Button
-              type="button"
-              variant="secondary"
+            </GlassButton>
+            <GlassButton
+              variant="glass"
               onClick={() => {
                 setStopped(false);
                 setKeepRefining(true);
               }}
             >
               Keep refining
-            </Button>
+            </GlassButton>
           </div>
         </Card>
       ) : error ? (
-        <Card role="alert" className="p-5">
-          <p className="font-sans text-sm text-missing-fg">
-            The question couldn&apos;t load ({error.code}).
+        <Card role="alert" className="stroke-card gap-4 p-6">
+          <p className="font-sans text-base text-foreground">
+            We couldn&apos;t load the next question. Your answers are saved.
           </p>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button
-              type="button"
+          <p className="font-sans text-xs text-muted-foreground">
+            Code: {error.code}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <GlassButton
               variant="primary"
               onClick={() => {
                 setError(null);
@@ -394,31 +395,39 @@ export function InterviewThread({
               }}
             >
               Retry
-            </Button>
+            </GlassButton>
             {candidatePoint && (
-              <Button
-                type="button"
-                variant="secondary"
+              <GlassButton
+                variant="glass"
                 onClick={() => {
                   setError(null);
                   skip(candidatePoint.id);
                 }}
               >
                 Skip this question
-              </Button>
+              </GlassButton>
             )}
           </div>
         </Card>
       ) : loadingQuestion && !currentQuestion ? (
-        <Card className="p-5">
-          <p className="font-sans text-sm text-muted">Loading next question…</p>
+        <Card aria-busy="true" className="stroke-card gap-4 p-6">
+          <span className="sr-only">Loading next question…</span>
+          <Skeleton aria-hidden="true" className="h-6 w-28" />
+          <Skeleton aria-hidden="true" className="h-8 w-full" />
+          <Skeleton aria-hidden="true" className="h-8 w-3/4" />
+          <Skeleton aria-hidden="true" className="h-4 w-2/3" />
+          <div aria-hidden="true" className="flex flex-col gap-2">
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+            <Skeleton className="h-11 w-full" />
+          </div>
         </Card>
       ) : currentQuestion ? (
-        <Card className="p-5">
+        <Card className="stroke-card gap-4 p-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex min-h-[28px] items-center rounded-full border border-line bg-paper px-2.5 py-1 font-sans text-xs font-medium text-ink">
+            <Badge variant="secondary">
               {QUESTION_TYPE_LABEL[currentQuestion.type]}
-            </span>
+            </Badge>
             {currentPoint && (
               <StatusChip
                 status={currentPoint.status}
@@ -427,70 +436,127 @@ export function InterviewThread({
             )}
           </div>
 
-          <h3 className="mt-3 font-heading text-base font-semibold text-ink">
+          <h3 className="font-sub text-2xl leading-8 font-bold text-foreground">
             {currentQuestion.text}
           </h3>
-          <p className="mt-2 font-sans text-sm text-muted">
+          <p className="font-sans text-sm leading-5 text-muted-foreground">
             Why I&apos;m asking: {currentQuestion.why}
           </p>
 
           {currentQuestion.quickReplies.length > 0 && (
-            <div className="mt-4 flex flex-wrap gap-2">
+            <div className="flex flex-col gap-2">
               {currentQuestion.quickReplies.map((reply) => (
-                <Button
+                <GlassButton
                   key={reply}
-                  type="button"
-                  variant="secondary"
+                  variant="glass"
                   disabled={submitting}
+                  className="w-full justify-start px-4"
                   onClick={() => void submitAnswer(reply)}
                 >
                   {reply}
-                </Button>
+                </GlassButton>
               ))}
             </div>
           )}
 
-          <form onSubmit={handleFormSubmit} className="mt-4 flex flex-col gap-3">
-            <label className="flex flex-col gap-1.5 font-sans text-sm font-medium text-ink">
+          <form
+            key={currentQuestion.id}
+            onSubmit={handleFormSubmit}
+            className="flex flex-col gap-2"
+          >
+            <label
+              htmlFor="interview-answer"
+              className="font-sans text-sm font-medium text-foreground"
+            >
               Your answer
-              <input
-                type="text"
-                value={answerText}
-                onChange={(e) => setAnswerText(e.target.value)}
-                disabled={submitting}
-                placeholder="Type your answer and press Enter"
-                className="min-h-[44px] rounded-md border border-line bg-paper px-3 font-sans text-sm text-ink placeholder:text-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-50"
-              />
             </label>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
+            <Input
+              id="interview-answer"
+              type="text"
+              autoFocus
+              value={answerText}
+              onChange={(e) => setAnswerText(e.target.value)}
+              disabled={submitting}
+              placeholder="Type your answer and press Enter"
+              aria-describedby="interview-answer-help"
+              className="h-11 text-base"
+            />
+            <p
+              id="interview-answer-help"
+              className="font-sans text-xs text-muted-foreground"
+            >
+              {answerText.trim()
+                ? "Press Enter to submit."
+                : "Type an answer to continue."}
+            </p>
+            <div>
+              <GlassButton
                 type="submit"
                 variant="primary"
                 disabled={submitting || !answerText.trim()}
               >
                 {submitting ? "Saving…" : "Submit answer"}
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={submitting}
-                aria-keyshortcuts="Alt+A"
-                onClick={handleAskClient}
-              >
-                Ask the client
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={submitting}
-                onClick={() => skip(currentQuestion.pointId)}
-              >
-                Skip this question
-              </Button>
+              </GlassButton>
             </div>
           </form>
+
+          <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11"
+              disabled={submitting}
+              aria-keyshortcuts="Alt+A"
+              onClick={handleAskClient}
+            >
+              Ask the client
+              <kbd className="rounded border border-border px-1.5 font-sans text-xs text-muted-foreground">
+                ⌥A
+              </kbd>
+            </Button>
+            <GlassButton
+              variant="glass"
+              disabled={submitting}
+              onClick={() => skip(currentQuestion.pointId)}
+            >
+              Skip this question
+            </GlassButton>
+          </div>
         </Card>
       ) : null}
+
+      {changeLine && (
+        <p
+          aria-live="polite"
+          className="self-start rounded-full bg-secondary px-3 py-1.5 font-sans text-sm text-secondary-foreground"
+        >
+          {changeLine}
+        </p>
+      )}
+
+      {earlierQuestions.length > 0 && (
+        <Accordion className="bg-card">
+          <AccordionItem value="earlier">
+            <AccordionTrigger className="min-h-11 font-sans text-sm text-foreground">
+              Earlier questions ({earlierQuestions.length})
+            </AccordionTrigger>
+            <AccordionContent>
+              <ul className="flex flex-col gap-4">
+                {earlierQuestions.map((q) => (
+                  <li key={q.id}>
+                    <p className="font-sub text-base leading-6 font-bold text-foreground">
+                      {q.text}
+                    </p>
+                    <p className="font-sans text-base leading-6 text-foreground">
+                      {q.askedTo === "client" ? "Asked the client" : q.answer}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
     </section>
   );
 }

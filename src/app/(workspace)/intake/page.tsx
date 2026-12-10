@@ -1,26 +1,60 @@
-// STUB(Divyansh Rai): placeholder until Divyansh Rai lands real impl
 "use client";
 
-import Link from "next/link";
 import { useBrief } from "@/engine/store/BriefProvider";
-import { Card } from "@/components/ui/Card";
-import { buttonStyles } from "@/components/ui/Button";
+import { Card } from "@/components/ui/card";
+import { GlassButton } from "@/components/glass/GlassButton";
+
+const ROWS = [
+  { key: "who", label: "Who" },
+  { key: "action", label: "Action" },
+  { key: "byWhen", label: "By when" },
+] as const;
 
 export default function IntakePage() {
   const { brief } = useBrief();
+  const hasRequest = brief.request.trim().length > 0;
 
   return (
     <section className="space-y-6">
-      <h1 className="font-heading text-3xl font-semibold text-ink">Intake</h1>
-      <Card className="p-6">
-        <h2 className="mb-3 font-sans text-sm font-medium text-muted">Client request</h2>
-        <pre className="whitespace-pre-wrap font-mono text-sm leading-relaxed text-ink">
-          {brief.request}
-        </pre>
-      </Card>
-      <Link href="/interview" className={buttonStyles("primary")}>
+      <h1 className="font-display text-[32px] font-bold leading-10 text-foreground">Intake</h1>
+
+      {hasRequest ? (
+        <>
+          <Card className="p-6">
+            <h2 className="mb-3 font-sub text-lg text-foreground">Client request</h2>
+            <p className="whitespace-pre-wrap font-sans text-base leading-[26px] text-foreground">
+              {brief.request}
+            </p>
+          </Card>
+
+          <div className="space-y-2">
+            <h2 className="px-1 font-sub text-lg text-foreground">Intake details</h2>
+            <ul className="stroke-card divide-y divide-foreground/15 overflow-hidden">
+              {ROWS.map((row) => {
+                const value = brief.intake[row.key].trim();
+                return (
+                  <li key={row.key} className="flex min-h-11 items-center justify-between gap-4 px-4 py-3">
+                    <span className="font-sans text-base text-foreground">{row.label}</span>
+                    <span className="min-w-0 truncate text-right font-sans text-base text-muted-foreground">
+                      {value || "Not set"}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        </>
+      ) : (
+        <Card className="space-y-4 p-6">
+          <p className="font-sans text-base text-foreground">
+            No request yet. Add the client request in the interview to begin.
+          </p>
+        </Card>
+      )}
+
+      <GlassButton variant="primary" href="/interview">
         Start the interview
-      </Link>
+      </GlassButton>
     </section>
   );
 }

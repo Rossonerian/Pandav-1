@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { useBrief } from "@/engine/store/BriefProvider";
-import { Card } from "@/components/ui/Card";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { RequestHighlights } from "@/components/feedback/RequestHighlights";
 import { BriefEditor } from "./BriefEditor";
 import { HandoffPanel } from "./HandoffPanel";
@@ -14,27 +15,43 @@ export default function InterviewPage() {
 
   if (!hydrated) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8">
-        <p className="font-sans text-sm text-muted">Loading your brief…</p>
+      <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
+        <span className="sr-only" role="status">
+          Loading your brief
+        </span>
+        <Skeleton className="mb-6 h-10 w-40" />
+        <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)_360px]">
+          <Skeleton aria-hidden="true" className="h-64 w-full" />
+          <Skeleton aria-hidden="true" className="h-96 w-full" />
+          <Skeleton aria-hidden="true" className="h-64 w-full" />
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-6">
-      <h1 className="mb-6 font-heading text-2xl font-bold text-ink">
-        Interview
-      </h1>
+    <div className="mx-auto max-w-7xl px-4 py-6 lg:px-8">
+      <header className="mb-6">
+        <h1 className="font-display text-3xl font-bold leading-10 text-foreground">
+          Interview
+        </h1>
+        <p className="mt-1 font-sans text-base text-muted-foreground">
+          Answer one question at a time. Your brief updates as you go.
+        </p>
+      </header>
 
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[1fr_1.3fr_1fr]">
-        <section aria-labelledby="request-pane-heading" className="flex flex-col gap-3">
+      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)_360px]">
+        <section
+          aria-labelledby="request-pane-heading"
+          className="order-2 flex min-w-0 flex-col gap-3 lg:sticky lg:top-6 lg:order-none lg:self-start"
+        >
           <h2
             id="request-pane-heading"
-            className="font-heading text-lg font-semibold text-ink"
+            className="font-display text-lg font-semibold text-foreground"
           >
             Request
           </h2>
-          <Card className="p-4">
+          <Card className="stroke-card p-4">
             <RequestHighlights
               request={brief.request}
               points={brief.points}
@@ -44,9 +61,13 @@ export default function InterviewPage() {
           </Card>
         </section>
 
-        <InterviewThread onActivePointChange={setActivePointId} />
+        <div className="order-1 min-w-0 lg:order-none">
+          <InterviewThread onActivePointChange={setActivePointId} />
+        </div>
 
-        <BriefEditor activePointId={activePointId} />
+        <div className="order-3 min-w-0 lg:order-none">
+          <BriefEditor activePointId={activePointId} />
+        </div>
       </div>
 
       <HandoffPanel />

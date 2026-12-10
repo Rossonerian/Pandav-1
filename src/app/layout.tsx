@@ -1,19 +1,45 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Space_Grotesk } from "next/font/google";
+import {
+  Cormorant_Garamond,
+  JetBrains_Mono,
+  Montserrat,
+  Pinyon_Script,
+  Source_Sans_3,
+} from "next/font/google";
 import "./globals.css";
 import { BriefProvider } from "@/engine/store/BriefProvider";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AppShell } from "@/components/AppShell";
 
-const spaceGrotesk = Space_Grotesk({
+// Luna type system. Variables are named per face; globals.css maps them to
+// the font-display / font-accent / font-sub / font-sans utilities.
+// Display (headlines): Cormorant Garamond. Accent (script): Pinyon Script.
+// Sub (labels, h3/h4): Montserrat. UI/body: Source Sans 3. Code: JetBrains Mono.
+const cormorant = Cormorant_Garamond({
   subsets: ["latin"],
-  variable: "--font-space-grotesk",
+  weight: ["500", "600", "700"],
+  variable: "--font-cormorant",
   display: "swap",
 });
 
-const inter = Inter({
+const pinyon = Pinyon_Script({
   subsets: ["latin"],
-  variable: "--font-inter",
+  weight: ["400"],
+  variable: "--font-pinyon",
+  display: "swap",
+});
+
+const montserrat = Montserrat({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-montserrat",
+  display: "swap",
+});
+
+const sourceSans = Source_Sans_3({
+  subsets: ["latin"],
+  weight: ["400", "600"],
+  variable: "--font-source-sans",
   display: "swap",
 });
 
@@ -33,9 +59,9 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${spaceGrotesk.variable} ${inter.variable} ${jetbrainsMono.variable}`}
+      className={`${cormorant.variable} ${pinyon.variable} ${montserrat.variable} ${sourceSans.variable} ${jetbrainsMono.variable}`}
     >
-      <body>
+      <body className="font-sans antialiased bg-background text-foreground">
         <BriefProvider>
           <ToastProvider>
             <AppShell>{children}</AppShell>

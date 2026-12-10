@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Check, Copy, Download } from "lucide-react";
 import {
   briefToJson,
   briefToMarkdown,
@@ -9,13 +10,19 @@ import {
   planPromptToMarkdown,
 } from "@/engine";
 import { useBrief } from "@/engine/store/BriefProvider";
-import { Button } from "@/components/ui/Button";
-import { Card } from "@/components/ui/Card";
-import { Tabs, type TabItem } from "@/components/ui/Tabs";
+import { GlassButton } from "@/components/glass/GlassButton";
+import { Card } from "@/components/ui/card";
+import {
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
+} from "@/components/ui/tabs";
 import { useToast } from "@/components/ui/Toast";
 
 type ExportSpec = {
   id: string;
+  label: string;
   filename: string;
   mimeType: string;
   content: string;
@@ -37,34 +44,41 @@ export function HandoffPanel() {
   const { brief } = useBrief();
   const { show } = useToast();
   const [downloadingAll, setDownloadingAll] = useState(false);
+  const [activeTab, setActiveTab] = useState("brief-md");
+  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const exportsList: ExportSpec[] = [
     {
       id: "brief-md",
+      label: "Brief",
       filename: "brief.md",
       mimeType: "text/markdown;charset=utf-8",
       content: briefToMarkdown(brief),
     },
     {
       id: "context-md",
+      label: "Context",
       filename: "context.md",
       mimeType: "text/markdown;charset=utf-8",
       content: contextToMarkdown(brief),
     },
     {
       id: "plan-prompt-md",
+      label: "Plan prompt",
       filename: "plan-prompt.md",
       mimeType: "text/markdown;charset=utf-8",
       content: planPromptToMarkdown(brief),
     },
     {
       id: "client-questions-txt",
+      label: "Client questions",
       filename: "client-questions.txt",
       mimeType: "text/plain;charset=utf-8",
       content: clientQuestionsToText(brief),
     },
     {
       id: "brief-json",
+      label: "JSON",
       filename: "brief.json",
       mimeType: "application/json;charset=utf-8",
       content: briefToJson(brief),
@@ -75,6 +89,10 @@ export function HandoffPanel() {
     try {
       await navigator.clipboard.writeText(item.content);
       show(`${item.filename} copied`);
+      setCopiedId(item.id);
+      window.setTimeout(() => {
+        setCopiedId((current) => (current === item.id ? null : current));
+      }, 2000);
     } catch {
       show("Copy failed — select the text manually");
     }
@@ -102,57 +120,72 @@ export function HandoffPanel() {
     }
   };
 
-  const tabs: TabItem[] = exportsList.map((item) => ({
-    id: item.id,
-    label: item.filename,
-    content: (
-      <div className="flex flex-col gap-3">
-        <pre
-          tabIndex={0}
-          className="max-h-96 overflow-auto rounded-md border border-line bg-paper p-4 font-mono text-xs leading-relaxed text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-        >
-          {item.content}
-        </pre>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => void handleCopy(item)}
-          >
-            Copy
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => handleDownload(item)}
-          >
-            Download
-          </Button>
-        </div>
-      </div>
-    ),
-  }));
-
   return (
     <section id="handoff" aria-labelledby="handoff-heading" className="mt-8">
-      <Card className="p-5">
+      <Card className="stroke-card p-5">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <h2
             id="handoff-heading"
-            className="font-heading text-lg font-semibold text-ink"
+            className="font-sub text-2xl leading-8 font-bold text-foreground"
           >
             Hand-off
           </h2>
-          <Button
-            type="button"
-            variant="primary"
+          <GlassButton
+            variant="glass"
             disabled={downloadingAll}
             onClick={() => void handleDownloadAll()}
           >
             {downloadingAll ? "Downloading…" : "Download all"}
-          </Button>
+          </GlassButton>
         </div>
-        <Tabs tabs={tabs} label="Hand-off exports" />
+
+        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(String(value))}>
+          <TabsList className="h-auto flex-wrap justify-start">
+            {exportsList.map((item) => (
+              <TabsTrigger key={item.id} value={item.id} className="h-11 flex-none">
+                <span>{item.label}</span>
+                <span className="text-xs text-muted-foreground">{item.filename}</span>
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          {exportsList.map((item) => {
+            const isJson = item.id === "brief-json";
+            const copied = copiedId === item.id;
+            return (
+              <TabsContent key={item.id} value={item.id} className="pt-4">
+                <div className="relative">
+                  <div className="absolute top-2 right-2 z-10 flex gap-2">
+                    <GlassButton
+                      variant="glass"
+                      onClick={() => void handleCopy(item)}
+                    >
+                      {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+                      {copied ? "Copied" : "Copy"}
+                    </GlassButton>
+                    <GlassButton
+                      variant="square"
+                      aria-label={`Download ${item.filename}`}
+                      onClick={() => handleDownload(item)}
+                    >
+                      <Download aria-hidden="true" />
+                    </GlassButton>
+                  </div>
+                  <pre
+                    tabIndex={0}
+                    className={`max-h-96 overflow-auto rounded-lg border-2 border-foreground bg-background p-4 pt-16 text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
+                      isJson
+                        ? "font-mono text-[13px] leading-5"
+                        : "font-sans text-sm leading-[22px] whitespace-pre-wrap"
+                    }`}
+                  >
+                    {item.content}
+                  </pre>
+                </div>
+              </TabsContent>
+            );
+          })}
+        </Tabs>
       </Card>
     </section>
   );

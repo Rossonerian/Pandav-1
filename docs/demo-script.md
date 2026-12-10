@@ -2,11 +2,11 @@
 
 Input: `fixtures/requests/bakery.txt` (Rosie's Bakery). Expected end state: clarity at or above 0.8 in 7 questions or fewer, with no `must` point unclear. Mock run reaches about 0.88 after 5 questions.
 
-Routes: `/intake` → `/review` → `/interview` → `/interview#handoff` (hand-off) → `/readback` → `/team`.
+Routes: `/` (landing, **Try the demo**) → `/intake` → `/review` → `/interview` → `/interview#handoff` (hand-off) → `/readback` → `/team`. Optional: `/signin` (demo OAuth, simulated, nothing sent).
 
 ## Before you start
 
-- [ ] Open the production URL in a clean browser window (no extensions, private window).
+- [ ] Open the production URL `/` in a clean browser window (no extensions, private window).
 - [ ] Clear localStorage for the site, or click **Clear everything**, so the bakery brief starts from fixtures.
 - [ ] Have `fixtures/requests/bakery.txt` open in a second window to paste from.
 - [ ] Confirm `/api/health` returns `{ "ok": true }` (if health is live).
@@ -16,7 +16,8 @@ Routes: `/intake` → `/review` → `/interview` → `/interview#handoff` (hand-
 
 | Time | Beat | Click / type | Say |
 |---|---|---|---|
-| 0:00–0:20 | Problem | Show `/intake` | "A builder gets one client message and has to turn it into a brief. BriefReady does that with evidence, not guesses." |
+| 0:00–0:20 | Problem | Open `/` (landing), click **Try the demo** to reach `/intake` | "A builder gets one client message and has to turn it into a brief. BriefReady does that with evidence, not guesses." |
+| (optional) | Sign-in | Open `/signin` and press **Send magic link (demo)** or **Skip and try the app** | "Demo sign-in is simulated. Nothing is sent and no account is created." |
 | 0:20–0:50 | Paste | Paste the bakery request, press the intake action | "Every point we pull out must quote the request. The app checks the quote, not the AI." |
 | 0:50–1:15 | Labelled review | Open `/review` | "Each point is Confirmed, Unclear or Missing. The word is always shown, not only the colour." |
 | 1:15–2:15 | Interview | Open `/interview`. Answer the first question with the first quick reply (Tab to reach it, Enter to submit) | "One question at a time. Watch the chip flip, the request highlight recolour and the clarity bar move." |

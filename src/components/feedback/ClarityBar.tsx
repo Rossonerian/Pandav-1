@@ -1,4 +1,8 @@
 // STUB(Divyansh Rai): placeholder until Divyansh Rai lands real impl
+import { Progress as ProgressPrimitive } from "@base-ui/react/progress"
+import { ProgressIndicator, ProgressTrack } from "@/components/ui/progress"
+
+const TARGET_PERCENT = 80
 
 export function ClarityBar({
   value,
@@ -11,27 +15,26 @@ export function ClarityBar({
   const percent = Math.round(safe * 100);
 
   return (
-    <div className={`flex items-center gap-3 ${compact ? "min-w-[160px]" : "w-full"}`}>
-      <span className="shrink-0 font-sans text-sm font-medium text-ink">
+    <div className={`flex items-center gap-3 ${compact ? "min-w-[180px]" : "w-full"}`}>
+      <span className="shrink-0 font-sans text-sm font-medium text-foreground">
         Clarity {percent}%
       </span>
-      <div
-        role="progressbar"
+      <ProgressPrimitive.Root
+        value={percent}
         aria-label="Clarity"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={percent}
-        className={`relative flex-1 overflow-hidden rounded-full bg-line ${compact ? "h-2" : "h-3"}`}
+        className="relative flex-1"
       >
-        <div
-          className="h-full rounded-full bg-accent transition-[width] duration-300 ease-out motion-reduce:transition-none"
-          style={{ width: `${percent}%` }}
-        />
-        <span
-          aria-hidden="true"
-          className="absolute inset-y-0 left-[80%] w-px bg-ink/60"
-        />
-      </div>
+        <ProgressTrack className={`${compact ? "h-2" : "h-3"} border border-foreground bg-accent`}>
+          <ProgressIndicator className="h-full bg-foreground transition-all duration-250 ease-out motion-reduce:transition-none" />
+          <span
+            aria-hidden="true"
+            className="absolute inset-y-0 left-[80%] w-0.5 bg-foreground"
+          />
+        </ProgressTrack>
+      </ProgressPrimitive.Root>
+      <span className="shrink-0 font-sans text-xs text-muted-foreground">
+        Target {TARGET_PERCENT}%
+      </span>
     </div>
   );
 }
