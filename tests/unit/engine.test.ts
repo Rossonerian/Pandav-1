@@ -240,13 +240,19 @@ describe("reducer", () => {
   });
 
   it("caps follow_up additions at depth 2 per point", () => {
-    let s = bakery;
+    let s = reducer(bakery, { type: "ADD_QUESTION", question: question("Q1", "P7") });
+    let previous = "Q1";
     for (const id of ["F1", "F2", "F3"]) {
+      s = reducer(s, { type: "ANSWER_QUESTION", questionId: previous, answer: "Maybe", at: AT });
+      const before = s;
       s = reducer(s, {
         type: "ADD_QUESTION",
         question: { ...question(id, "P7"), type: "follow_up" },
       });
+      if (id === "F3") expect(s).toBe(before);
+      previous = id;
     }
     expect(followUpDepth(s.questions, "P7")).toBe(2);
+    expect(s.points.find(p => p.id === "P7")?.status).toBe("on_hold");
   });
 });
