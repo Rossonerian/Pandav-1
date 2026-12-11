@@ -80,3 +80,4 @@ Import these cards into a GitHub Projects board. Columns map to SoT §16 phases.
 | J11 | Engine test suite: quote gate, clarity, ranking, client questions, exports | Divyansh Raj | `tests/unit/engine.test.ts` drafted; follow-up cap assertion fails (BUG) |
 | M9 | `tests/a11y`: axe-core clean on main screens (zero serious or critical) | Maithili | missing |
 | M10 | `tests/eval`: 0 confirmed points without a valid quote; at least 80% of labelled points recovered | Maithili | missing |
+| A12 | Security audit handoff: move Gemini `?key=` (`src/ai/provider.ts:136`) to `x-goog-api-key` header, tighten `unsafe-inline`/`unsafe-eval` CSP (`src/middleware.ts:12`), harden `x-forwarded-for` (`src/middleware.ts:34-41`), add fail-closed RL option (`src/middleware.ts:84-86`), and enforce streaming 64KB byte limit for chunked `/api/*` payloads (`src/middleware.ts:113-126`, `src/ai/routeHelper.ts:27`) | Arnav | tracked (`@arnav-kashyap`) |
