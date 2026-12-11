@@ -39,6 +39,7 @@ BriefReady is a web app where a builder pastes one client request and gets an ev
 | Improvement 1: one-on-one interview + clarity bar | Stretch: Scope Creep Check | Automatic sending of anything |
 | Improvement 2: client read-back with Lock/Flex | | |
 | Improvement 3: team split + agent hand-off files | | |
+| Advisor Buddy (rules-only in-app companion) | Optional AI phrasing | |
 | **Round 2 pitch only (WIP placeholders):** Scope Creep Check, Client Live Link, Voice & Chat Intake | Real implementation of the three features | |
 
 **WIP rule:** the three placeholders are visible as under-construction UI, their stub routes return 501 (§7), they make no AI calls, and no request text is stored or logged.
@@ -78,6 +79,7 @@ src/
     dashboard/                   # saved briefs dashboard               — Hardhik
     signin/                      # demo sign-in + consent               — Hardhik
     (workspace)/_components/     # shared workspace shells              — Divyansh Rai
+    (workspace)/template.tsx     # workspace route transition           — Divyansh Rai
     (workspace)/interview/       # interview chat + live brief + hand-off — Hardhik
     (workspace)/intake/          # paste + intake line                  — Divyansh Rai
     (workspace)/review/          # verbatim panel + labelled points     — Divyansh Rai
@@ -101,6 +103,8 @@ src/
   components/landing/            # landing sections                     — Hardhik
   components/dashboard/          # dashboard view + brief cards         — Hardhik
   components/wip/                # under-construction cards             — Divyansh Rai (planned, Round 2 WIP)
+  components/AppShell.tsx        # workflow shell + Buddy mount         — Hardhik
+  components/buddy/              # Advisor Buddy rules + UI             — Hardhik
   engine/                        # pure logic, no React, no fetch       — Divyansh Raj
     types.ts                     # THE contract (frozen day 1)
     schemas.ts  api.ts           # Zod schemas + route schemas (on Raj's branch)
