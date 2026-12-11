@@ -1,0 +1,33 @@
+# Ownership mirrors SOURCE_OF_TRUTH.md §5
+# Update @handles to match GitHub usernames if they differ.
+
+# Default / App shell & Interview — Hardhik
+*                                   @Rossonerian
+/src/app/page.tsx                   @Rossonerian
+/src/app/(workspace)/interview/     @Rossonerian
+
+# UI & Design System — Divyansh Rai
+/src/app/(workspace)/intake/        @divyansh-rai
+/src/app/(workspace)/review/        @divyansh-rai
+/src/app/readback/                  @divyansh-rai
+/src/app/team/                      @divyansh-rai
+/src/app/dev/gallery/               @divyansh-rai
+/src/components/ui/                 @divyansh-rai
+/src/components/feedback/           @divyansh-rai
+/src/styles/tokens.css              @divyansh-rai
+
+# Engine & Contracts — Divyansh Raj
+/src/engine/                        @divyansh-raj
+/src/lib/                           @divyansh-raj
+
+# AI, API Routes, CI & Ops — Arnav Kashyap
+/src/ai/                            @arnav-kashyap
+/src/app/api/                       @arnav-kashyap
+/src/middleware.ts                  @arnav-kashyap
+/next.config.ts                     @arnav-kashyap
+/.github/                           @arnav-kashyap
+
+# Fixtures & Tests — Maithili
+/fixtures/                          @maithili
+/tests/                             @maithili
+/.env.example                       @maithili
