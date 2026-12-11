@@ -1,5 +1,17 @@
 # BriefReady — Source of Truth
 
+**Version: v2, 2026-12-11** (supersedes v1)
+
+**Changelog v1 to v2**
+- Replaced the four open approval notes with recorded decisions (§3). Raj to confirm in this PR.
+- Added the Round 2 WIP placeholders (Scope Creep Check, Client Live Link, Voice & Chat Intake) to §3 and their 501 stub routes to §7.
+- §5 folder map now matches the repo (main at 0ade2ba plus Raj's engine branch); middleware path corrected to `src/middleware.ts`.
+- §6: Zod schemas live in `src/engine/schemas.ts` and `src/engine/api.ts`; `src/ai/schemas.ts` re-exports them.
+- §8: stop rule written as implemented (`shouldStopInterview`).
+- §10: Evidence Ledger palette replaced by Ink & Amber tokens and the fonts loaded in `src/app/layout.tsx`.
+- §11: added `AI_BASE_URL` and `NEXT_PUBLIC_AUTH_MODE`. Sentry dropped from the Round 2 MVP and disclosed (§4, §11, §14).
+- §14/§16 ticked and the Round 2 MVP cut line marked; §15 handoffs replaced by the merge order.
+
 > Every contributor and every coding agent reads this file first. If a plan prompt or a PR disagrees with this file, this file wins. Changes to it need a PR approved by Hardhik (product) and Divyansh Raj (contracts).
 
 ---
@@ -27,12 +39,16 @@ BriefReady is a web app where a builder pastes one client request and gets an ev
 | Improvement 1: one-on-one interview + clarity bar | Stretch: Scope Creep Check | Automatic sending of anything |
 | Improvement 2: client read-back with Lock/Flex | | |
 | Improvement 3: team split + agent hand-off files | | |
+| **Round 2 pitch only (WIP placeholders):** Scope Creep Check, Client Live Link, Voice & Chat Intake | Real implementation of the three features | |
 
-Note (accounts, out of scope): Demo sign-in (simulated, sessionStorage only, no accounts, no network) added for the demo — NEEDS APPROVAL: Hardhik + Divyansh Raj.
+**WIP rule:** the three placeholders are visible as under-construction UI, their stub routes return 501 (§7), they make no AI calls, and no request text is stored or logged.
 
-- NEEDS APPROVAL: Hardhik + Divyansh Raj — Auth adapter layer (src/lib/auth). Default is the simulated demo (sessionStorage only, no network). An Auth.js adapter exists but is off unless NEXT_PUBLIC_AUTH_MODE=authjs. Turning it on adds real accounts and changes rule §2.6. See docs/auth.md.
-- NEEDS APPROVAL: Hardhik + Divyansh Raj — Multiple briefs saved in this browser (localStorage key briefready:v2, migrated from briefready:v1). Still no server storage or logging. Store lives in src/engine/store (Divyansh's area): please review.
-- NEEDS APPROVAL: Hardhik + Divyansh Raj — Theme: Luna palette replaced by Ink & Amber with light and dark themes (stored in localStorage key briefready:theme). Updates the palette/fonts section.
+**Decisions recorded in v2** (each: Decided: Hardhik, 2026-12-11; Raj to confirm in this PR)
+
+- **Demo sign-in.** Simulated sign-in, `sessionStorage` only (`src/lib/demoAuth.ts`, key `briefready:demo-identity`). No accounts, no network, no cookies. Decided: Hardhik, 2026-12-11; Raj to confirm in this PR.
+- **Auth adapter (`src/lib/auth`).** Off by default. The Auth.js adapter is active only when `NEXT_PUBLIC_AUTH_MODE=authjs`; any other value is the simulated demo. Turning it on adds real accounts and cookies, so it needs a change to rule §2.6 approved first. See `docs/auth.md`. Decided: Hardhik, 2026-12-11; Raj to confirm in this PR.
+- **Multiple briefs in this browser.** Stored in `localStorage` key `briefready:v2`, migrated from `briefready:v1` (store in `src/engine/store`). No server storage and no logging. Decided: Hardhik, 2026-12-11; Raj to confirm in this PR.
+- **Theme.** "Ink & Amber" with light and dark themes replaces the Luna palette; choice stored in `localStorage` key `briefready:theme`. Tokens in §10. Decided: Hardhik, 2026-12-11; Raj to confirm in this PR.
 
 ## 4. Tech stack
 
@@ -48,7 +64,7 @@ Pin exact versions in `package.json` at repo creation (latest stable at that tim
 | Tests | Vitest (unit/contract), Playwright (e2e), axe-core (a11y), Lighthouse CI (performance) |
 | Package manager | pnpm |
 | Hosting | Vercel (preview per PR, staging, production) |
-| Monitoring | Sentry (errors), Vercel Analytics (no request content) |
+| Monitoring | `/api/health` (Vercel cron) and Vercel logs. **Sentry dropped from the Round 2 MVP (disclosed):** no Sentry package is installed; `src/ai/scrub.ts` and the CSP `connect-src` entry stay in place so it can be added later. Vercel Analytics planned, no request content. |
 | Rate limiting | Upstash Redis (or Vercel KV) via middleware |
 
 ## 5. Folder structure and ownership
@@ -58,8 +74,11 @@ Each folder has **one owner**. Others open PRs into it, but the owner reviews. M
 ```
 src/
   app/
-    page.tsx                     # shell, routing between steps         — Hardhik
-    (workspace)/interview/       # interview chat + live brief          — Hardhik
+    page.tsx                     # landing page                         — Hardhik
+    dashboard/                   # saved briefs dashboard               — Hardhik
+    signin/                      # demo sign-in + consent               — Hardhik
+    (workspace)/_components/     # shared workspace shells              — Divyansh Rai
+    (workspace)/interview/       # interview chat + live brief + hand-off — Hardhik
     (workspace)/intake/          # paste + intake line                  — Divyansh Rai
     (workspace)/review/          # verbatim panel + labelled points     — Divyansh Rai
     readback/                    # client read-back page                — Divyansh Rai
@@ -71,22 +90,38 @@ src/
       followup/route.ts          # POST /api/followup                   — Arnav
       team-split/route.ts        # POST /api/team-split                 — Arnav
       health/route.ts            # GET  /api/health                     — Arnav
+      scope-check/route.ts       # POST, 501 stub (planned, Round 2 WIP)  — Arnav
+      client-link/route.ts       # POST, 501 stub (planned, Round 2 WIP)  — Arnav
+      intake/import/route.ts     # POST, 501 stub (planned, Round 2 WIP)  — Arnav
   components/ui/                 # design-system primitives             — Divyansh Rai
   components/feedback/           # status chip, clarity bar, highlights — Divyansh Rai (built) / Hardhik (wired)
+  components/glass/              # glass surfaces (header, dialogs)     — Divyansh Rai
+  components/motion/             # motion helpers                       — Divyansh Rai
+  components/theme/              # theme provider + toggle              — Divyansh Rai
+  components/landing/            # landing sections                     — Hardhik
+  components/dashboard/          # dashboard view + brief cards         — Hardhik
+  components/wip/                # under-construction cards             — Divyansh Rai (planned, Round 2 WIP)
   engine/                        # pure logic, no React, no fetch       — Divyansh Raj
     types.ts                     # THE contract (frozen day 1)
-    verify.ts  rank.ts  clarity.ts  reducer.ts  lexicon.ts  checklist.ts
+    schemas.ts  api.ts           # Zod schemas + route schemas (on Raj's branch)
+    tasks.ts  lexicon.ts  validate.ts  decisions.ts  createEmptyBrief.ts   # on Raj's branch
+    verify.ts  rank.ts  clarity.ts  reducer.ts  checklist.ts
     clientQuestions.ts  exports/ (brief.ts, context.ts, planPrompt.ts)
-    store/                       # context + reducer + persistence
+    store/                       # context + reducer + persistence (briefCollection.ts, BriefProvider.tsx)
   ai/                            # provider, prompts, schemas           — Arnav
-    provider.ts  mockProvider.ts  prompts/  schemas.ts
+    provider.ts  mockProvider.ts  prompts/  schemas.ts  scrub.ts  routeHelper.ts
   lib/                           # small shared helpers                 — Divyansh Raj
+  lib/auth/                      # auth adapter layer (demo default)    — Divyansh Raj
+  middleware.ts                  # rate limit + security headers        — Arnav (path: src/middleware.ts)
   styles/tokens.css              #                                      — Divyansh Rai
 fixtures/                        # sample requests + labelled answers   — Maithili
   requests/*.txt  labels/*.json  mockBriefs/*.json
 tests/
   unit/      contract/  e2e/  a11y/  eval/                              — Maithili
-middleware.ts                    # rate limit + security headers        — Arnav
+scripts/benchmark.ts             # model benchmark                      — Arnav
+docs/engine.md                   # engine integration guide (Raj's branch) — Divyansh Raj
+docs/demo-script.md  docs/submission-checklist.md  docs/board-cards.md   — Hardhik
+docs/auth.md                     #                                      — Divyansh Raj
 .github/workflows/               # CI                                   — Arnav
 .env.example                     # documented env vars                  — Maithili
 ```
@@ -96,6 +131,8 @@ middleware.ts                    # rate limit + security headers        — Arna
 ## 6. Data contract (`src/engine/types.ts`)
 
 Frozen on day 1 by Divyansh Raj. Changing it needs a PR tagged `contract-change`, approved by Raj and Hardhik, announced in the team channel.
+
+**Single source of truth for schemas:** the Zod schemas live in `src/engine/schemas.ts` (records) and `src/engine/api.ts` (route input/output). `src/ai/schemas.ts` on Raj's branch only re-exports both (`export * from "@/engine/schemas"`, `export * from "@/engine/api"`) and adds one wrapper, a `TeamSplitRequestSchema` that accepts mixed points so the route can put unconfirmed work on hold. It defines no other schemas; `src/ai` imports from the engine, never the reverse. (On main today `src/ai/schemas.ts` still holds its own copies; this applies after Raj's merge.)
 
 ```ts
 export type Status = "confirmed" | "unclear" | "missing" | "on_hold";
@@ -161,12 +198,17 @@ type ApiError = { error: { code: "BAD_INPUT" | "RATE_LIMITED" | "AI_TIMEOUT" | "
 | `/api/followup` | `{ question: Question, answer: string }` | `{ followUp: null \| { text, why, quickReplies } }` | Max 1 per answer, depth ≤ 2 (enforced by engine). |
 | `/api/team-split` | `{ points: Point[] (confirmed only), team: TeamMember[] }` | `{ tasks: Task[] }` | Engine re-checks: every task has ≥ 1 valid pointId; hours not exceeded; tasks on unclear points ⇒ `onHold`. |
 | `/api/health` | — (GET) | `{ ok: true, version }` | Used by monitoring. |
+| `/api/scope-check` | — | `{ wip: true, feature, message, plannedFor: "Round 3" }` | **WIP stub, HTTP 501.** Round 2 placeholder. |
+| `/api/client-link` | — | same shape | **WIP stub, HTTP 501.** |
+| `/api/intake/import` | — | same shape | **WIP stub, HTTP 501.** |
+
+**WIP stub rule:** the three WIP routes are `POST`, return status 501 with `{ wip: true, feature, message, plannedFor: "Round 3" }`, never read the request body, make no AI call and log nothing. They are exempt from the Zod-in/Zod-out line above because they take no input.
 
 ## 8. Core algorithms (owned by Divyansh Raj, tested by Maithili)
 
 - **Quote verification:** normalise both strings (lowercase, collapse whitespace, unify quotes/dashes, strip trailing punctuation), then substring match against the request and every recorded answer.
 - **Next question:** `score = priorityWeight × (1 + blocks.length) × (vagueWords.length > 0 ? 1.5 : 1)`; priority weights must 3, should 2, nice 1. Ties go to `cut` and `lock_or_flex` (yes/no) before open questions. Only non-confirmed points that are not on hold are scored.
-- **Clarity:** `sum(weight of confirmed) / sum(weight of all)`. The interview stops when clarity ≥ 0.8 **and** no `must` point is `unclear`, or when the user stops.
+- **Clarity:** `sum(weight of confirmed) / sum(weight of all)`. The interview stops when clarity ≥ 0.8 **and** no `must` point is `unclear`, or when the user stops. As implemented in `src/engine/clarity.ts`, `shouldStopInterview` is exactly `computeClarity(points) >= 0.8 && !points.some(p => p.priority === "must" && p.status === "unclear")`, and `interviewDecision` in `src/engine/rank.ts` returns `threshold_reached` from it (`user_stopped` takes precedence). A `must` point that is `missing` (not `unclear`) therefore does **not** block the stop: e.g. four confirmed musts and one missing must give 80% and the interview may stop. Stopping is not task readiness: `validateTasks` in `src/engine/tasks.ts` keeps every task that depends on an unresolved point `onHold` (reason prefix "Waiting for point review"), and `eligibleWork` excludes it from the hand-off. Decided: Hardhik, 2026-12-11; Raj to confirm in this PR.
 - **Client questions:** same score, de-duplicated, plain language, capped at 7.
 
 ## 9. AI rules (owned by Arnav)
@@ -178,28 +220,41 @@ type ApiError = { error: { code: "BAD_INPUT" | "RATE_LIMITED" | "AI_TIMEOUT" | "
 
 ## 10. Design system
 
-Theme "Evidence Ledger" (see design canvas). Tokens live in `src/styles/tokens.css` (single token file, light theme only); components use tokens only, never raw hex.
+Theme "Ink & Amber". Tokens live in `src/styles/tokens.css` (single token file). Light is the default (`:root`); dark applies with the `.dark` class on `<html>`; the choice is stored in `localStorage` key `briefready:theme`. Components use tokens only, never raw hex. Values below are copied verbatim from `src/styles/tokens.css`; if they differ, the file wins and this table is wrong.
 
-Changed by PR hardhik/ui-redesign — needs Divyansh Raj approval (§ header rule).
+| Token | Light (`:root`) | Dark (`.dark`) |
+|---|---|---|
+| `--background` | `#faf7f2` | `#14110f` |
+| `--foreground` | `#1c1917` | `#f5efe6` |
+| `--card` | `#ffffff` | `#1e1a17` |
+| `--card-foreground` | `#1c1917` | `#f5efe6` |
+| `--popover` | `#ffffff` | `#1e1a17` |
+| `--popover-foreground` | `#1c1917` | `#f5efe6` |
+| `--elevated` | `#f3eee6` | `#27221e` |
+| `--primary` | `#b45309` | `#f2a93b` |
+| `--primary-foreground` | `#ffffff` | `#1a1206` |
+| `--secondary` | `#f3eee6` | `#27221e` |
+| `--secondary-foreground` | `#1c1917` | `#f5efe6` |
+| `--muted` | `#f3eee6` | `#27221e` |
+| `--muted-foreground` | `#6b6259` | `#b8aea2` |
+| `--accent` | `#f3eee6` | `#2e2721` |
+| `--accent-foreground` | `#1c1917` | `#f5efe6` |
+| `--destructive` | `#b3412a` | `#e07a5f` |
+| `--border` | `rgba(28, 25, 23, 0.12)` | `rgba(245, 239, 230, 0.12)` |
+| `--input` | `rgba(28, 25, 23, 0.32)` | `rgba(245, 239, 230, 0.28)` |
+| `--ring` | `#b45309` | `#f2a93b` |
+| `--status-confirmed` | `#3a7549` | `#8fb996` |
+| `--status-unclear` | `#8a5a00` | `#e9c46a` |
+| `--status-missing` | `#b3412a` | `#e07a5f` |
+| `--status-tint` | `6%` | `14%` |
 
-| Role | Token | Value | Use |
-|---|---|---|---|
-| Background | `--background` | `#FFFFFE` | page background |
-| Foreground / headline | `--foreground` | `#272343` | headlines, text, strokes |
-| Paragraph | `--muted-foreground` | `#2D334A` | body paragraphs, secondary text |
-| Primary | `--primary` / `--primary-foreground` | `#FFD803 / #272343` | buttons, highlights |
-| Secondary | `--secondary` | `#E3F6F5` | secondary surfaces, tracks |
-| Accent (tertiary) | `--accent` | `#BAE8E8` | tertiary emphasis |
-| Border / stroke | `--border`, `--ring` | `#272343` | strokes (2 px), focus ring |
-| Card | `--card` | `#FFFFFE` | content cards (solid) |
-| Destructive | `--destructive` | `#A3123A` | errors |
-| Confirmed | `--confirmed-fg / -bg` | `#0B6B54 / #DDF4EC` | Confirmed |
-| Unclear | `--unclear-fg / -bg` | `#8A4B00 / #FFF0D6` | Unclear |
-| Missing | `--missing-fg / -bg` | `#A3123A / #FDE3EA` | Missing |
+Also defined once and shared by both themes: `--radius: 0.75rem`; `--brand-amber: #f2a93b` (decorative fills only, never text). `--confirmed-fg/-bg`, `--unclear-fg/-bg`, `--missing-fg/-bg` and `--on-hold-fg/-bg` are derived from the status tokens, the card and the muted tokens; `--glass`, `--glass-highlight` and `--glass-shadow` are derived glass surfaces. Read them from `tokens.css`, do not copy them elsewhere.
 
-Fonts: Noto Sans 700 (headings; Droid Sans substitute), Sarala (subheads), Biryani (UI/body), JetBrains Mono (**quotes only**). Touch targets ≥ 44 px. All motion is wrapped in `prefers-reduced-motion`.
+Fonts loaded in `src/app/layout.tsx` via `next/font/google` (mapped to utilities in `src/app/globals.css`): Cormorant Garamond 500/600/700 (display headlines, `--font-cormorant`), Pinyon Script 400 (accent script, `--font-pinyon`), Montserrat 500/600/700 (sub-heads and labels, `--font-montserrat`), Source Sans 3 400/600 (UI and body, `--font-source-sans`), JetBrains Mono (code and quotes, `--font-jetbrains-mono`). `globals.css` lists `Capri` and `Red Velvet` ahead of Cormorant and Pinyon, but no `@font-face` for them exists in the repo, so today they fall back to the Google fonts above.
 
-Components: liquidcn (shadcn registry, Base UI); liquid glass only on header, dialogs, toasts; content cards use 2px ink stroke.
+Rules: status is never shown by colour alone (glyph plus word); text pairs >= 4.5:1 and ring >= 3:1 as stated in `tokens.css`; touch targets >= 44 px; all motion is wrapped in `prefers-reduced-motion`. Liquid glass only on header, dialogs and toasts. Components: primitives in `src/components/ui` built on Base UI (`@base-ui/react`).
+
+Changed by PR hardhik/ui-redesign and recorded in v2; needs Divyansh Raj approval (§ header rule). Decided: Hardhik, 2026-12-11; Raj to confirm in this PR.
 
 ## 11. Environment variables
 
@@ -210,11 +265,12 @@ Maithili collects these and documents them in `.env.example`; she hands the real
 | `AI_PROVIDER` | server | `mock` or the chosen provider name |
 | `AI_API_KEY` | server, secret | provider key |
 | `AI_MODEL` | server | model id chosen by benchmark |
+| `AI_BASE_URL` | server | optional override of the provider endpoint (read in `src/ai/provider.ts`); unset uses the provider default |
 | `AI_TIMEOUT_MS` | server | default `30000` |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | server, secret | rate limiting |
 | `RATE_LIMIT_PER_MIN` | server | default `20` per IP |
-| `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` | server / client | error monitoring |
-| `SENTRY_AUTH_TOKEN` | CI, secret | source-map upload |
+| `NEXT_PUBLIC_AUTH_MODE` | client | unset = simulated demo sign-in (default). `authjs` enables the Auth.js adapter and needs the §2.6 change first (§3, `docs/auth.md`) |
+| `SENTRY_DSN` / `NEXT_PUBLIC_SENTRY_DSN` / `SENTRY_AUTH_TOKEN` | — | **Not used in the Round 2 MVP.** Sentry is dropped and disclosed (no package installed). The names stay in `.env.example` for a later round; leave them empty. |
 | `NEXT_PUBLIC_APP_URL` | client | canonical URL |
 | `NEXT_PUBLIC_APP_ENV` | client | `development` / `preview` / `production` |
 
@@ -239,34 +295,36 @@ Maithili collects these and documents them in `.env.example`; she hands the real
 
 ## 14. Production readiness checklist (gate before final submission)
 
-- [ ] Prod deployment on Vercel with custom env; staging mirrors prod.
-- [ ] Security headers (CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy) in `middleware.ts` or `next.config`.
-- [ ] Rate limiting on all `/api/*`; input length limits enforced server-side.
-- [ ] Sentry live with PII scrubbing (request text removed); alert on error spike.
-- [ ] `/api/health` monitored.
-- [ ] Lighthouse: Performance ≥ 90, Accessibility ≥ 95, Best Practices ≥ 95 on main screens.
-- [ ] axe: zero serious/critical issues.
-- [ ] Eval: 0 confirmed points without a valid quote across all fixtures; ≥ 80% labelled points recovered.
+Round 2 MVP cut line: items marked **[R2]** must be true for the Round 2 submission; the rest are Round 3 hardening.
+
+- [ ] **[R2]** Prod deployment on Vercel with custom env; staging mirrors prod. (No production URL recorded yet.)
+- [x] **[R2]** Security headers (CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy) in `src/middleware.ts`.
+- [x] **[R2]** Rate limiting on all `/api/*` (Upstash with in-memory fallback); 64 KB body limit and per-field length limits enforced server-side.
+- [ ] **[R2]** Contract test: no request text in logs or responses of any route, including the 501 WIP stubs (replaces the Sentry gate; Sentry is dropped from the Round 2 MVP and disclosed).
+- [x] **[R2]** `/api/health` exists and is called by a Vercel cron (`vercel.json`); alerting not set up.
+- [ ] Lighthouse: Performance >= 90, Accessibility >= 95, Best Practices >= 95 on main screens (CI job exists, runs only when `ENABLE_PREVIEW_CHECKS` is set).
+- [ ] axe: zero serious/critical issues (axe-core installed; no a11y suite yet).
+- [ ] Eval: 0 confirmed points without a valid quote across all fixtures; >= 80% labelled points recovered (fixtures incomplete).
 - [ ] Rollback tested (promote previous deployment).
-- [ ] README: setup, env vars, architecture, AI disclosure, known limitations.
+- [ ] README: setup, env vars, architecture, AI disclosure, known limitations (README exists; refreshed on Raj's branch).
 
-## 15. Handoffs (the only cross-person dependencies)
+## 15. Merge order (the only cross-person dependencies)
 
-| From → To | What | When |
-|---|---|---|
-| Divyansh Raj → everyone | `engine/types.ts` + API shapes frozen | Day 1 |
-| Maithili → everyone | `fixtures/` (10 requests, labels, 3 mock briefs) | Day 1–2 |
-| Arnav → everyone | Repo, CI, mock provider, first preview URL | Day 1–2 |
-| Maithili → Arnav | All env-var values (privately) | As soon as accounts exist |
-| Arnav → everyone | Real AI on staging | After benchmark |
+No direct pushes to `main`. Merge in this order, each by PR, folder owners reviewing their files:
 
-Everything else is built in parallel against types, fixtures and the mock provider.
+1. Divyansh Raj: engine PR (`raj/engine-brief-decisions`); Hardhik, Arnav and Rai review the files in their folders.
+2. Arnav: green run of CI on the merged engine (typecheck, lint, test, build) plus fixes.
+3. Maithili: fixtures (10 requests, labels, 3 mock briefs).
+4. Rai: WIP component (`src/components/wip`).
+5. Everyone else rebases onto `main` and re-reads this file before the next PR.
+
+Maithili hands env-var values to Arnav privately as soon as accounts exist (§11). Everything else is built in parallel against types, fixtures and the mock provider.
 
 ## 16. Phases
 
 | Phase | Goal | Exit check |
 |---|---|---|
-| **P0 Foundation** | Repo, CI, types, fixtures, mock provider, tokens, deploy preview | Empty app deploys; CI green; mock extraction returns fixture points |
-| **P1 Core flow** | Paste → extract → labelled review → editable brief, checklist, client questions → copy/download | Problem-statement workflow passes e2e on mock and real AI |
-| **P2 Improvements** | Interview + clarity; read-back + Lock/Flex; team split + exports | All three improvements pass e2e; demo in < 10 min |
-| **P3 Hardening** | Prod checklist (§14), user tests, fixes | Every box in §14 ticked |
+| **P0 Foundation** (partly done: repo, CI, tokens, mock provider; fixtures and preview URL open) | Repo, CI, types, fixtures, mock provider, tokens, deploy preview | Empty app deploys; CI green; mock extraction returns fixture points |
+| **P1 Core flow** (UI built on main; real engine merges per §15) | Paste → extract → labelled review → editable brief, checklist, client questions → copy/download | Problem-statement workflow passes e2e on mock and real AI |
+| **P2 Improvements** (**Round 2 MVP cut line**: P0 + P1 + P2 plus the WIP placeholders of §3) | Interview + clarity; read-back + Lock/Flex; team split + exports | All three improvements pass e2e; demo in < 10 min |
+| **P3 Hardening** (Round 3) | Prod checklist (§14), user tests, fixes | Every box in §14 ticked |
