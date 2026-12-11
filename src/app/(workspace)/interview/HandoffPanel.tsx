@@ -18,6 +18,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/components/ui/tabs";
+import { UnderConstruction } from "@/components/wip/UnderConstruction";
 import { useToast } from "@/components/ui/Toast";
 
 type ExportSpec = {
@@ -46,6 +47,8 @@ export function HandoffPanel() {
   const { show } = useToast();
   const [activeTab, setActiveTab] = useState("brief-md");
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [scopeCheckOpen, setScopeCheckOpen] = useState(false);
+  const [scopeCheckMessage, setScopeCheckMessage] = useState<string | null>(null);
 
   const prompt = preparePlanPrompt(brief);
   const exportsList: ExportSpec[] = [
@@ -113,6 +116,29 @@ export function HandoffPanel() {
     show(`Started ${shareable.length} downloads`);
   };
 
+  const handleToggleScopeCheck = async () => {
+    const nextOpen = !scopeCheckOpen;
+    setScopeCheckOpen(nextOpen);
+    if (!nextOpen || scopeCheckMessage !== null) return;
+
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 5000);
+    try {
+      const res = await fetch("/api/scope-check", {
+        method: "POST",
+        signal: controller.signal,
+      });
+      const data = (await res.json()) as { message?: unknown };
+      if (typeof data?.message === "string" && data.message.trim().length > 0) {
+        setScopeCheckMessage(data.message);
+      }
+    } catch {
+      // Static UnderConstruction card stays visible without extra message
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
   return (
     <section id="handoff" aria-labelledby="handoff-heading" className="mt-8">
       <Card className="stroke-card p-5">
@@ -123,13 +149,31 @@ export function HandoffPanel() {
           >
             Hand-off
           </h2>
-          <GlassButton
-            variant="glass"
-            onClick={handleDownloadAll}
-          >
-            Download shareable files
-          </GlassButton>
+          <div className="flex flex-wrap items-center gap-2">
+            <GlassButton
+              variant="glass"
+              onClick={() => void handleToggleScopeCheck()}
+              aria-expanded={scopeCheckOpen}
+            >
+              Scope Creep Check
+            </GlassButton>
+            <GlassButton
+              variant="glass"
+              onClick={handleDownloadAll}
+            >
+              Download shareable files
+            </GlassButton>
+          </div>
         </div>
+
+        {scopeCheckOpen && (
+          <div className="mb-4 space-y-2">
+            <UnderConstruction feature="scope-check" />
+            {scopeCheckMessage && (
+              <p className="text-xs text-muted-foreground">{scopeCheckMessage}</p>
+            )}
+          </div>
+        )}
 
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(String(value))}>
           <TabsList className="h-auto flex-wrap justify-start">

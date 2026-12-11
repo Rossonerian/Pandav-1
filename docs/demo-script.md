@@ -6,7 +6,7 @@ Routes: `/` (landing, **Try the demo**) → `/dashboard` or `/intake` → **Use 
 
 ## Before you start
 
-- [ ] Open the production URL `/` in a clean browser window (no extensions, private window).
+- [ ] Open the production URL `/` (TBD: needs prod deploy; model: TBD: needs prod deploy) in a clean browser window (no extensions, private window).
 - [ ] Clear localStorage for the site, or click **Clear everything**, so the bakery brief starts from fixtures.
 - [ ] Have `fixtures/requests/bakery.txt` open in a second window to paste from.
 - [ ] Confirm `/api/health` returns `{ "ok": true }` (if health is live).
@@ -23,7 +23,7 @@ Routes: `/` (landing, **Try the demo**) → `/dashboard` or `/intake` → **Use 
 | 1:15–2:15 | Interview | Open `/interview`. Answer the first question with the first quick reply (Tab to reach it, Enter to submit) | "One question at a time. Watch the chip flip, the request highlight recolour and the clarity bar move." |
 | 2:15–2:35 | Ask the client | Press **Alt+A** on a question you cannot answer (for example "Who writes the website copy?") | "That point goes on hold and lands on a ranked client list. Nothing is sent automatically." |
 | 2:35–2:45 | Stop state | Keep answering until the **Brief is ready** state shows | "The engine decides when to stop, not the model." |
-| 2:45–3:00 | Hand-off | Click the `Hand-off` step (`/interview#handoff`), then **Download all** | "Five files: brief, context, plan prompt, client questions and JSON. All match the brief." |
+| 2:45–3:00 | Hand-off & WIP | Click the `Hand-off` step (`/interview#handoff`), **Download shareable files**, then open **Scope Creep Check** or `/dashboard#coming-round-3` | "Shareable files match the brief, and Round 3 WIP cards (Scope Creep Check, Client Live Link, Voice & Chat Intake) show what's next." |
 
 ## 10-minute demo
 
@@ -37,7 +37,7 @@ Use the 3-minute beats, then add:
 | 6:00–7:00 | Keyboard and reduced motion | Tab through the quick replies; turn on the OS reduced-motion setting and show that the animation stops | "Keyboard only works end to end. Motion respects reduced-motion." |
 | 7:00–8:00 | Read-back | Open `/readback`, mark one point as a correction | "The client reads back the brief. Lock or Flex on each point." |
 | 8:00–9:00 | Team split | Open `/team`, show the lanes and an on-hold task | "Tasks on unclear points stay on hold. Confirmed points only." |
-| 9:00–10:00 | Close | Return to the hand-off tab and open `brief.md` | "Nothing invented. Every line traces to the request or to an answer." |
+| 9:00–10:00 | Close & WIP | Return to the hand-off tab, open `BRIEF.md`, and end on `/dashboard#coming-round-3` WIP cards | "Nothing invented. Every line traces to the request or an answer, and Round 3 placeholders are clearly marked." |
 
 ## What to say about the AI
 
