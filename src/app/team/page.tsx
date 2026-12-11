@@ -3,6 +3,8 @@
 import { useState, type FormEvent } from "react";
 import { Plus, Split, Trash2, UserPlus } from "lucide-react";
 import { useBrief } from "@/engine/store/BriefProvider";
+import { checkCapacity, planningPoints, validateTasks } from "@/engine/tasks";
+import { TeamSplitResponseSchema } from "@/engine/api";
 import type { Task, TeamMember } from "@/engine/types";
 import { StatusChip } from "@/components/feedback/StatusChip";
 import { Button } from "@/components/ui/button";
@@ -42,7 +44,8 @@ export default function TeamPage() {
     );
   }
 
-  const confirmedPoints = brief.points.filter((p) => p.status === "confirmed");
+  const confirmedPoints = planningPoints(brief.points);
+  const loads = checkCapacity(brief.tasks, brief.team);
 
   const addSkill = () => {
     const cleaned = skillInput.trim();
@@ -78,11 +81,7 @@ export default function TeamPage() {
 
   const removeMember = (memberId: string) => {
     const nextTeam = brief.team.filter((m) => m.id !== memberId);
-    const nextTasks = brief.tasks.map((t) =>
-      t.ownerId === memberId ? { ...t, ownerId: null } : t
-    );
     dispatch({ type: "SET_TEAM", team: nextTeam });
-    dispatch({ type: "SET_TASKS", tasks: nextTasks });
   };
 
   const handleSplitWork = async () => {
@@ -117,8 +116,14 @@ export default function TeamPage() {
         return;
       }
 
-      dispatch({ type: "SET_TASKS", tasks: data.tasks });
-      show(`Split into ${data.tasks.length} tasks`);
+      const parsed = TeamSplitResponseSchema.safeParse(data);
+      const report = parsed.success && validateTasks(parsed.data.tasks, brief.points, brief.team);
+      if (!report || report.rejected.length || !report.tasks.length) {
+        setSplitError({ code: "AI_INVALID", message: "Task references need review. Your current tasks are unchanged." });
+        return;
+      }
+      dispatch({ type: "SET_TASKS", tasks: report.tasks, base: brief });
+      show(`Received ${report.tasks.length} tasks for review`);
     } catch {
       setSplitError({
         code: "INTERNAL",
@@ -154,7 +159,7 @@ export default function TeamPage() {
           </h1>
           <p className="font-sans text-base text-muted-foreground">
             Add team members with skills and weekly hours, then split confirmed requirements into
-            lanes.
+            lanes. Choose Lock or Flex in Review to release pending work.
           </p>
         </div>
         <Button
@@ -300,6 +305,12 @@ export default function TeamPage() {
           </ul>
         ) : null}
       </Card>
+
+      {loads.some(load => load.status === "unverified") && (
+        <p role="status" className="font-sans text-sm text-muted-foreground">
+          Capacity unverified. Assigned tasks need reviewed estimates before you can confirm the weekly workload.
+        </p>
+      )}
 
       {splitError ? (
         <ErrorState

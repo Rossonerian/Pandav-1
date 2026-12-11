@@ -21,6 +21,10 @@ const QUICK_REPLIES_BY_KIND: Record<string, string[]> = {
   date: ["End of June", "Mid July", "Not sure"],
   budget: ["Under £2k", "£2k–£3k", "Not sure"],
   feature: ["Yes, needed at launch", "Later phase", "Not sure"],
+  style: ["Warm colors and large photos", "Neutral colors and type", "Not sure"],
+  owner: ["The client", "Our team", "Not sure"],
+  scope: ["One page", "Multiple pages", "Not sure"],
+  success: ["Client sign-off", "User testing", "Not sure"],
   audience: ["Local customers", "Event organisers", "Not sure"],
 };
 
@@ -208,7 +212,7 @@ export const mockProvider: AiProvider = {
       (point.kind === "style" ||
         point.kind === "date" ||
         point.kind === "budget") &&
-      point.mode === "unset"
+      point.mode === "unset" && point.status !== "missing" && point.evidence !== null
     ) {
       return QuestionResponseSchema.parse({
         type: "lock_or_flex",
@@ -222,8 +226,12 @@ export const mockProvider: AiProvider = {
       ? `The request says "${vague}". What does that mean concretely for: ${point.text}?`
       : `The request doesn't say: ${point.text}. What should it be?`;
 
-    const quickReplies =
-      QUICK_REPLIES_BY_KIND[point.kind] ?? DEFAULT_QUICK_REPLIES;
+    // Offer explicit alternatives for open questions. A bare "yes" cannot name an option.
+    const quickReplies = /pickup or delivery/i.test(point.text)
+      ? ["Pickup only", "Delivery only", "Both", "Not sure"]
+      : /payment method/i.test(point.text)
+        ? ["Pay on pickup", "Pay online", "Not sure"]
+        : QUICK_REPLIES_BY_KIND[point.kind] ?? DEFAULT_QUICK_REPLIES;
 
     return QuestionResponseSchema.parse({
       type: "pin_down",

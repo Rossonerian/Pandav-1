@@ -1,13 +1,14 @@
-// STUB(Divyansh Raj): placeholder until Divyansh Raj lands real impl
 import type { Brief, Point, Priority } from "./types";
 
-export const PRIORITY_WEIGHT: Record<Priority, number> = {
+/** The same weights drive clarity, interview order and client questions. */
+export const PRIORITY_WEIGHT: Readonly<Record<Priority, number>> = Object.freeze({
   must: 3,
   should: 2,
   nice: 1,
-};
+});
 
-export function computeClarity(points: Point[]): number {
+/** Return the unrounded fraction of confirmed weight, counting every point. */
+export function computeClarity(points: readonly Point[]): number {
   let totalWeight = 0;
   let confirmedWeight = 0;
 
@@ -23,10 +24,11 @@ export function computeClarity(points: Point[]): number {
   return confirmedWeight / totalWeight;
 }
 
-export function shouldStopInterview(brief: Brief): boolean {
-  const clarity = computeClarity(brief.points);
-  if (clarity < 0.8) return false;
-  return !brief.points.some(
-    (p) => p.priority === "must" && p.status === "unclear"
+/** Evaluate the automatic stop independently of user controls and task readiness. */
+export function shouldStopInterview(source: Brief | readonly Point[]): boolean {
+  const points = "points" in source ? source.points : source;
+  return (
+    computeClarity(points) >= 0.8 &&
+    !points.some((p) => p.priority === "must" && p.status === "unclear")
   );
 }

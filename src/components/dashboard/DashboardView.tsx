@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { SAMPLE_BRIEF, useBriefs } from "@/engine/store/BriefProvider";
 import { GlassButton } from "@/components/glass/GlassButton";
+import { UnderConstruction } from "@/components/wip/UnderConstruction";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import {
@@ -249,6 +250,17 @@ export function DashboardView() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <section id="coming-round-3" aria-labelledby="coming-round-3-heading" className="mt-10 space-y-4">
+        <h2 id="coming-round-3-heading" className="font-sub text-xl font-bold text-foreground">
+          Coming in Round 3
+        </h2>
+        <div className="grid gap-4 md:grid-cols-3">
+          <UnderConstruction feature="scope-check" />
+          <UnderConstruction feature="client-link" />
+          <UnderConstruction feature="intake-import" />
+        </div>
+      </section>
     </section>
   );
 }

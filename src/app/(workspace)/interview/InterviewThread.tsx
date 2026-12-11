@@ -11,6 +11,7 @@ import {
   shouldStopInterview,
   type QuestionType,
 } from "@/engine";
+import { QuestionResponseSchema, FollowupResponseSchema } from "@/engine/api";
 import { useBrief } from "@/engine/store/BriefProvider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -55,14 +56,6 @@ type QuestionResponse =
       error: { code: string; message: string };
     };
 
-type FollowUpResponse = {
-  followUp: null | {
-    text: string;
-    why: string;
-    quickReplies: string[];
-  };
-};
-
 export function InterviewThread({
   onActivePointChange,
 }: {
@@ -70,7 +63,8 @@ export function InterviewThread({
 }) {
   const { brief, dispatch, skippedIds, skip } = useBrief();
   const [answerText, setAnswerText] = useState("");
-  const [submitting, setSubmitting] = useState(false);
+  const [pending, setPending] = useState<{ id: string; at: string } | null>(null);
+  const submitting = Boolean(pending);
   const [loadingQuestion, setLoadingQuestion] = useState(false);
   const [error, setError] = useState<{ code: string; message: string } | null>(
     null
@@ -87,7 +81,8 @@ export function InterviewThread({
   const shouldFocusRef = useRef(false);
 
   const currentQuestion =
-    brief.questions.find((q) => q.askedTo === "me" && !q.answer) ?? null;
+    brief.questions.find((q) => q.askedTo === "me" && !q.answer && !skippedIds.includes(q.pointId) &&
+      brief.points.some(p => p.id === q.pointId && (p.status === "unclear" || p.status === "missing"))) ?? null;
 
   const autoStopped = !keepRefining && shouldStopInterview(brief);
   const candidatePoint = currentQuestion
@@ -108,7 +103,7 @@ export function InterviewThread({
   }, [currentQuestion?.pointId, onActivePointChange]);
 
   useEffect(() => {
-    if (currentQuestion || stopped || autoStopped || !candidatePoint) {
+    if (currentQuestion || submitting || stopped || autoStopped || !candidatePoint) {
       return;
     }
 
@@ -152,8 +147,14 @@ export function InterviewThread({
           setError({ code, message });
           return;
         }
+        if (controller.signal.aborted) return;
+        if (!QuestionResponseSchema.safeParse(data).success) {
+          setError({ code: "AI_INVALID", message: "Invalid question." });
+          return;
+        }
         dispatch({
           type: "ADD_QUESTION",
+          base: brief,
           question: {
             id: `Q${brief.questions.length + 1}`,
             pointId: candidatePoint.id,
@@ -193,29 +194,30 @@ export function InterviewThread({
     stopped,
     autoStopped,
     candidatePoint,
-    brief.request,
-    brief.questions,
+    brief,
+    submitting,
     dispatch,
     retryCount,
   ]);
 
   const submitAnswer = useCallback(
-    async (rawText: string) => {
+    (rawText: string) => {
       const trimmed = rawText.trim();
       if (!currentQuestion || submitting || !trimmed) return;
 
-      setSubmitting(true);
       const before = brief;
       const at = new Date().toISOString();
       const action = {
         type: "ANSWER_QUESTION" as const,
         questionId: currentQuestion.id,
-        answer: trimmed,
+        answer: rawText,
+        base: brief,
         at,
       };
 
-      dispatch(action);
       const after = reducer(before, action);
+      if (after === before) return;
+      dispatch(action);
       const diff = diffBriefs(before, after, currentQuestion.pointId);
 
       if (diff.changed) {
@@ -228,47 +230,49 @@ export function InterviewThread({
       setAnswerText("");
       shouldFocusRef.current = true;
 
-      try {
-        const res = await fetch("/api/followup", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            question: currentQuestion,
-            answer: trimmed,
-          }),
-        });
-        if (res.ok) {
-          const data = (await res.json()) as FollowUpResponse;
-          if (
-            data.followUp &&
-            followUpDepth(after.questions, currentQuestion.pointId) < 2
-          ) {
-            dispatch({
-              type: "ADD_QUESTION",
-              question: {
-                id: `Q${after.questions.length + 1}`,
-                pointId: currentQuestion.pointId,
-                type: "follow_up",
-                text: data.followUp.text,
-                why: data.followUp.why,
-                quickReplies: data.followUp.quickReplies,
-                askedTo: "me",
-              },
-            });
-          }
-        } else {
-          setChangeLine((line) => `${line ?? ""} Follow-up unavailable.`.trim());
-        }
-      } catch {
-        // Answer is already saved; tell the user the follow-up did not load.
-        setChangeLine((line) => `${line ?? ""} Follow-up unavailable.`.trim());
-      } finally {
-        setSubmitting(false);
-        setSelectedReply(null);
+      setSelectedReply(null);
+      const target = after.points.find(p => p.id === currentQuestion.pointId);
+      if (target?.status === "unclear" && followUpDepth(after.questions, target.id) < 2) {
+        setPending({ id: currentQuestion.id, at });
       }
     },
     [currentQuestion, submitting, brief, dispatch]
   );
+
+  // Wait for the committed answer. Cancellation and snapshot identity guard delayed responses.
+  useEffect(() => {
+    if (!pending) return;
+    const question = brief.questions.find(q => q.id === pending.id);
+    if (stopped || !question?.answer || question.answeredAt !== pending.at || brief.updatedAt !== pending.at) {
+      setPending(null);
+      return;
+    }
+    const controller = new AbortController();
+    const unavailable = () => setChangeLine(line => (line ?? "") + " Follow-up unavailable.");
+    fetch("/api/followup", {
+      method: "POST", signal: controller.signal,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question, answer: question.answer }),
+    }).then(async res => {
+      const data = FollowupResponseSchema.safeParse(await res.json());
+      if (controller.signal.aborted) return;
+      if (!res.ok || !data.success) return unavailable();
+      if (data.data.followUp) {
+        dispatch({
+          type: "ADD_QUESTION", base: brief,
+          question: {
+            ...data.data.followUp, id: "Q" + (brief.questions.length + 1),
+            pointId: question.pointId, type: "follow_up", askedTo: "me",
+          },
+        });
+      }
+    }).catch(() => {
+      if (!controller.signal.aborted) unavailable();
+    }).finally(() => {
+      if (!controller.signal.aborted) setPending(null);
+    });
+    return () => controller.abort();
+  }, [pending, brief, dispatch, stopped]);
 
   useEffect(
     () => () => {
@@ -618,8 +622,21 @@ export function InterviewThread({
                       {q.text}
                     </p>
                     <p className="font-sans text-base leading-6 text-foreground">
-                      {q.askedTo === "client" ? "Asked the client" : q.answer}
+                      {q.askedTo === "client" ? q.answer || "Queued for client" : q.answer}
                     </p>
+                    {q.askedTo === "client" && !q.answer && (
+                      <form className="mt-2 flex gap-2" onSubmit={event => {
+                        event.preventDefault();
+                        const answer = new FormData(event.currentTarget).get("answer");
+                        if (typeof answer === "string" && answer.trim()) {
+                          dispatch({ type: "ANSWER_QUESTION", questionId: q.id, answer,
+                            at: new Date().toISOString(), base: brief });
+                        }
+                      }}>
+                        <Input name="answer" required maxLength={2000} aria-label={`Client reply to ${q.text}`} />
+                        <Button type="submit">Record client reply</Button>
+                      </form>
+                    )}
                   </li>
                 ))}
               </ul>

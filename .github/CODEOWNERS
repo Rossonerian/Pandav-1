@@ -4,9 +4,17 @@
 # Product & shell
 /SOURCE_OF_TRUTH.md        @hardhik @divyansh-raj
 /src/app/page.tsx          @hardhik
+/src/app/dashboard/        @hardhik
+/src/app/signin/           @hardhik
 /src/app/(workspace)/interview/ @hardhik
+/src/components/AppShell.tsx    @hardhik
+/src/components/buddy/          @hardhik
+/src/components/landing/        @hardhik
+/src/components/dashboard/      @hardhik
 
 # UI & styling
+/src/app/(workspace)/_components/ @divyansh-rai
+/src/app/(workspace)/template.tsx @divyansh-rai
 /src/app/(workspace)/intake/    @divyansh-rai
 /src/app/(workspace)/review/    @divyansh-rai
 /src/app/readback/              @divyansh-rai
@@ -14,6 +22,10 @@
 /src/app/dev/gallery/           @divyansh-rai
 /src/components/ui/             @divyansh-rai
 /src/components/feedback/       @divyansh-rai @hardhik
+/src/components/glass/          @divyansh-rai
+/src/components/motion/         @divyansh-rai
+/src/components/theme/          @divyansh-rai
+/src/components/wip/            @divyansh-rai
 /src/styles/tokens.css          @divyansh-rai
 
 # Engine & contracts

@@ -4,6 +4,8 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ShieldCheck } from "lucide-react";
 import { SAMPLE_BRIEF, useBrief, useBriefs } from "@/engine/store/BriefProvider";
+import { ExtractResponseSchema } from "@/engine/api";
+import { tryApplyAction } from "@/engine/reducer";
 import type { Brief, Point } from "@/engine/types";
 import { Card } from "@/components/ui/card";
 import { ErrorState, type ApiErrorCode } from "@/components/ui/error-state";
@@ -100,12 +102,23 @@ export default function IntakePage() {
         return;
       }
 
-      dispatch({
-        type: "LOAD_EXTRACTION",
+      const parsed = ExtractResponseSchema.safeParse(data);
+      if (!parsed.success) {
+        setExtractError({ code: "AI_INVALID" });
+        return;
+      }
+      const action = {
+        type: "LOAD_EXTRACTION" as const,
+        base: activeId ? brief : undefined,
         request,
         intake,
-        points: data.points,
-      });
+        points: parsed.data.points,
+      };
+      if (!tryApplyAction(brief, action).ok) {
+        setExtractError({ code: "AI_INVALID", message: "Some points refer to missing or conflicting requirements." });
+        return;
+      }
+      dispatch(action);
       setEditing(false);
       show(`Extracted ${data.points.length} points`);
       router.push("/review");
@@ -261,7 +274,7 @@ function RequestForm({
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!canSubmit) return;
-    onSubmit(request.trim(), {
+    onSubmit(request, {
       who: intake.who.trim(),
       action: intake.action.trim(),
       byWhen: intake.byWhen.trim(),

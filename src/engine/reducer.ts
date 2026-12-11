@@ -1,10 +1,13 @@
-// STUB(Divyansh Raj): placeholder until Divyansh Raj lands real impl
-import { computeClarity } from "./clarity";
-import { buildClientQuestions } from "./clientQuestions";
+import { addMissingPoints } from "./checklist";
+import { findVagueWords } from "./lexicon";
+import { PointSchema, QuestionSchema } from "./schemas";
+import { validateTasks } from "./tasks";
 import type { Brief, Mode, Point, Question, Status, Task, TeamMember } from "./types";
-import { normalise, verifyQuote } from "./verify";
+import { normalise, verifyPoints } from "./verify";
+import { followUpDepth, validateBrief } from "./validate";
+export { followUpDepth } from "./validate";
 
-export type Action =
+export type Action = { base?: Brief } & (
   | { type: "LOAD"; brief: Brief }
   | { type: "RESET"; brief: Brief }
   | {
@@ -28,7 +31,11 @@ export type Action =
   | { type: "APPROVE_READBACK" }
   | { type: "SET_TEAM"; team: TeamMember[] }
   | { type: "SET_TASKS"; tasks: Task[] }
-  | { type: "REASSIGN_TASK"; taskId: string; ownerId: string | null };
+  | { type: "REASSIGN_TASK"; taskId: string; ownerId: string | null }
+  | { type: "SET_MODE"; pointId: string; mode: Mode }
+  | { type: "READBACK_APPROVE"; base: Brief }
+);
+export type BriefAction = Action;
 
 export type ChangeSummary = {
   pointId: string;
@@ -39,14 +46,7 @@ export type ChangeSummary = {
   changed: boolean;
 };
 
-const DONT_KNOW = new Set(["not sure", "don't know", "dont know", "skip"]);
-
-export function followUpDepth(questions: Question[], pointId: string): number {
-  return questions.filter(
-    (q) => q.pointId === pointId && q.type === "follow_up"
-  ).length;
-}
-
+/** Summarize a transition without exposing private answers or request text. */
 export function diffBriefs(
   before: Brief,
   after: Brief,
@@ -67,266 +67,193 @@ export function diffBriefs(
   };
 }
 
-function withClarityAndTime(brief: Brief, at?: string): Brief {
-  return {
-    ...brief,
-    clarity: computeClarity(brief.points),
-    updatedAt: at ?? new Date().toISOString(),
-  };
+type Result = { ok: true; brief: Brief } | { ok: false; code: string };
+const fail = (code: string): Result => ({ ok: false, code });
+
+function changedPoint(state: Brief, id: string, change: (p: Point) => Point): Brief {
+  return { ...state, points: state.points.map(p => p.id === id ? change(p) : p) };
 }
 
-export function reducer(state: Brief, action: Action): Brief {
-  switch (action.type) {
-    case "LOAD":
-    case "RESET": {
-      return withClarityAndTime(action.brief);
+function recordAnswer(state: Brief, q: Question, answer: string, at: string): Brief {
+  const questions = state.questions.map(item => item.id === q.id ? { ...item, answer, answeredAt: at } : item);
+  const value = normalise(answer);
+  const updated = changedPoint({ ...state, questions }, q.pointId, p => {
+    if (q.type === "lock_or_flex" && (value === "lock" || value === "flex")) {
+      return { ...p, mode: value };
     }
-
-    case "LOAD_EXTRACTION": {
-      return withClarityAndTime({
-        ...state,
-        request: action.request,
-        intake: action.intake,
-        points: action.points,
-        questions: [],
-        clientQuestions: [],
-        tasks: [],
-        readback: { status: "draft", corrections: [] },
-      });
+    const cut = q.type === "cut" && value === "cut it";
+    const uncertain = /^(not sure|i don't know|don't know|dont know|skip|ask the client|i'll decide later)$|\b(maybe|depends|probably)\b/.test(value);
+    const oldNumber = p.evidence?.quote.match(/\d[\d,.]*/)?.[0];
+    const newNumber = value.match(/\d[\d,.]*/)?.[0];
+    const conflict = (p.kind === "budget" || p.kind === "date") &&
+      oldNumber && newNumber && oldNumber !== newNumber;
+    const bareReply = /^(yes|no)$/.test(value) && (q.type !== "cut" ||
+      /\b(and|or)\b/i.test(q.text) || !normalise(q.text).includes(normalise(p.text)));
+    if (uncertain || bareReply || conflict || !/[\p{L}\p{N}]/u.test(value)) {
+      return { ...p, status: p.status === "on_hold" ? "on_hold" : "unclear" };
     }
-
-    case "ADD_QUESTION": {
-      if (
-        action.question.type === "follow_up" &&
-        followUpDepth(state.questions, action.question.pointId) >= 2
-      ) {
-        return withClarityAndTime(state);
-      }
-      return withClarityAndTime({
-        ...state,
-        questions: [...state.questions, action.question],
-      });
-    }
-
-    case "ANSWER_QUESTION": {
-      const targetQ = state.questions.find((q) => q.id === action.questionId);
-      if (!targetQ) {
-        return withClarityAndTime(state, action.at);
-      }
-
-      const updatedQuestions = state.questions.map((q) =>
-        q.id === action.questionId
-          ? { ...q, answer: action.answer, answeredAt: action.at }
-          : q
-      );
-
-      const normAnswer = normalise(action.answer);
-      const nextBriefWithQ: Brief = {
-        ...state,
-        questions: updatedQuestions,
-      };
-
-      if (DONT_KNOW.has(normAnswer)) {
-        return withClarityAndTime(nextBriefWithQ, action.at);
-      }
-
-      const updatedPoints: Point[] = state.points.map((p) => {
-        if (p.id !== targetQ.pointId) return p;
-
-        if (
-          targetQ.type === "lock_or_flex" &&
-          (normAnswer === "lock" || normAnswer === "flex")
-        ) {
-          const mode: Mode = normAnswer;
-          return {
-            ...p,
-            mode,
-            status: "confirmed",
-            evidence: {
-              source: "answer",
-              quote: action.answer,
-              questionId: targetQ.id,
-            },
-          };
-        }
-
-        if (targetQ.type === "cut" && normAnswer === "cut it") {
-          return {
-            ...p,
-            priority: "nice",
-            kind: "out_of_scope",
-            status: "confirmed",
-            evidence: {
-              source: "answer",
-              quote: action.answer,
-              questionId: targetQ.id,
-            },
-          };
-        }
-
-        const trimmed = action.answer.trim();
-        const canConfirm = verifyQuote(trimmed, nextBriefWithQ);
-        if (!canConfirm) return p;
-        return {
-          ...p,
-          evidence: {
-            source: "answer",
-            quote: trimmed,
-            questionId: targetQ.id,
-          },
-          status: "confirmed",
-        };
-      });
-
-      return withClarityAndTime(
-        {
-          ...nextBriefWithQ,
-          points: updatedPoints,
-        },
-        action.at
-      );
-    }
-
-    case "ASK_CLIENT": {
-      const targetQ = state.questions.find((q) => q.id === action.questionId);
-      if (!targetQ) {
-        return withClarityAndTime(state);
-      }
-
-      const updatedQuestions = state.questions.map((q) =>
-        q.id === action.questionId ? { ...q, askedTo: "client" as const } : q
-      );
-
-      const updatedPoints = state.points.map((p) =>
-        p.id === targetQ.pointId
-          ? { ...p, status: "on_hold" as const, owner: "client" as const }
-          : p
-      );
-
-      const nextState: Brief = {
-        ...state,
-        questions: updatedQuestions,
-        points: updatedPoints,
-      };
-
-      return withClarityAndTime({
-        ...nextState,
-        clientQuestions: buildClientQuestions(nextState),
-      });
-    }
-
-    case "EDIT_POINT": {
-      const updatedPoints = state.points.map((p) =>
-        p.id === action.pointId
-          ? { ...p, text: action.text, editedByUser: true }
-          : p
-      );
-      return withClarityAndTime({
-        ...state,
-        points: updatedPoints,
-      });
-    }
-
-    case "UPDATE_POINT": {
-      const { text, kind, priority, mode } = action.patch;
-      const didEditContent =
-        text !== undefined || kind !== undefined || priority !== undefined;
-      const updatedPoints = state.points.map((p) =>
-        p.id === action.pointId
-          ? {
-              ...p,
-              ...(text !== undefined ? { text } : {}),
-              ...(kind !== undefined ? { kind } : {}),
-              ...(priority !== undefined ? { priority } : {}),
-              ...(mode !== undefined ? { mode } : {}),
-              editedByUser: p.editedByUser || didEditContent,
-            }
-          : p
-      );
-      return withClarityAndTime({
-        ...state,
-        points: updatedPoints,
-      });
-    }
-
-    case "SET_STATUS": {
-      const updatedPoints = state.points.map((p) => {
-        if (p.id !== action.pointId) return p;
-        if (action.status === "confirmed") {
-          if (!p.evidence || !verifyQuote(p.evidence.quote, state)) {
-            return p;
-          }
-        }
-        return { ...p, status: action.status };
-      });
-      return withClarityAndTime({
-        ...state,
-        points: updatedPoints,
-      });
-    }
-
-    case "READBACK_CORRECTION": {
-      const trimmed = action.text.trim();
-      const rest = state.readback.corrections.filter(
-        (c) => c.pointId !== action.pointId
-      );
-      const corrections = trimmed
-        ? [...rest, { pointId: action.pointId, text: trimmed }]
-        : rest;
-      return withClarityAndTime({
-        ...state,
-        readback: {
-          status: corrections.length > 0 ? "sent" : state.readback.status,
-          corrections,
-        },
-      });
-    }
-
-    case "CLEAR_READBACK_CORRECTION": {
-      const corrections = state.readback.corrections.filter(
-        (c) => c.pointId !== action.pointId
-      );
-      return withClarityAndTime({
-        ...state,
-        readback: {
-          ...state.readback,
-          corrections,
-        },
-      });
-    }
-
-    case "APPROVE_READBACK": {
-      return withClarityAndTime({
-        ...state,
-        readback: {
-          ...state.readback,
-          status: "approved",
-        },
-      });
-    }
-
-    case "SET_TEAM": {
-      return withClarityAndTime({
-        ...state,
-        team: action.team,
-      });
-    }
-
-    case "SET_TASKS": {
-      return withClarityAndTime({
-        ...state,
-        tasks: action.tasks,
-      });
-    }
-
-    case "REASSIGN_TASK": {
-      const updatedTasks = state.tasks.map((t) =>
-        t.id === action.taskId ? { ...t, ownerId: action.ownerId } : t
-      );
-      return withClarityAndTime({
-        ...state,
-        tasks: updatedTasks,
-      });
-    }
+    const text = cut || q.type === "cut" ? p.text : p.text + " — " + answer.trim();
+    return {
+      ...p, text, owner: "me", status: "confirmed", vagueWords: findVagueWords(answer),
+      ...(cut ? { priority: "nice" as const, kind: "out_of_scope" as const } : {}),
+      evidence: { source: q.askedTo === "client" ? "client" : "answer", quote: answer, questionId: q.id },
+    };
+  });
+  const target = updated.points.find(p => p.id === q.pointId)!;
+  if (target.status === "unclear" && (value === "ask the client" || followUpDepth(questions, q.pointId) >= 2)) {
+    return changedPoint(updated, q.pointId, p => ({ ...p, owner: "client", status: "on_hold" }));
   }
+  return updated;
 }
+
+/** Apply one guarded action, retaining the current object on a no-op. */
+export function tryApplyAction(state: Brief, action: Action, now = state.updatedAt): Result {
+  if (action.base && action.base !== state) return fail("STALE_ACTION");
+  const unchanged: Result = { ok: true, brief: state };
+  let next: Brief;
+  let material = true;
+  if ("pointId" in action && !state.points.some(p => p.id === action.pointId)) return fail("POINT_NOT_FOUND");
+  switch (action.type) {
+    case "RESET":
+    case "LOAD": {
+      const brief = validateBrief(action.brief);
+      return brief ? { ok: true, brief } : fail("INVALID_BRIEF");
+    }
+    case "LOAD_EXTRACTION": {
+      const same = state.request === action.request;
+      if (state.request && !same && !action.base) return fail("STALE_ACTION");
+      const parsed = PointSchema.array().safeParse(action.points);
+      if (!parsed.success || !validateTasks([], parsed.data, []).validGraph) return fail("INVALID_EXTRACTION");
+      // A matching substring establishes the source. Review confirms the interpretation.
+      const points: Point[] = verifyPoints(parsed.data, action.request, []).map(p => ({
+        ...p, editedByUser: false, status: p.status === "confirmed" ? "unclear" : p.status,
+      }));
+      // A retried extraction must not replace a human's interpretation or answers.
+      if (same) {
+        const retained = new Map(state.points.filter(p => p.editedByUser || p.mode !== "unset" ||
+          state.readback.corrections.some(c => c.pointId === p.id) ||
+          state.questions.some(q => q.pointId === p.id)).map(p => [p.id, p]));
+        for (const [id, old] of retained) {
+          const i = points.findIndex(p => p.id === id);
+          if (i === -1) points.push(old);
+          else points[i] = old;
+        }
+      }
+      next = addMissingPoints({ ...state, request: action.request, intake: action.intake, points,
+        questions: same ? state.questions : [], tasks: same ? state.tasks : [],
+        readback: { status: "draft", corrections: same ? state.readback.corrections : [] } });
+      break;
+    }
+    case "ADD_QUESTION": {
+      const q = action.question;
+      if (!QuestionSchema.safeParse(q).success || q.answer !== undefined || q.answeredAt !== undefined ||
+          !state.points.some(p => p.id === q.pointId) || state.questions.some(other => other.id === q.id)) {
+        return fail("INVALID_QUESTION");
+      }
+      const prior = state.questions.filter(item => item.pointId === q.pointId).at(-1);
+      if (prior && !prior.answer) return fail("QUESTION_PENDING");
+      if (q.type === "follow_up" && (!prior?.answer || followUpDepth(state.questions, q.pointId) >= 2)) {
+        return fail("INVALID_FOLLOW_UP");
+      }
+      next = { ...state, questions: [...state.questions, q] };
+      material = false;
+      break;
+    }
+    case "ANSWER_QUESTION":
+    case "ASK_CLIENT": {
+      const q = state.questions.find(item => item.id === action.questionId);
+      if (!q || q.answer !== undefined) return fail("QUESTION_NOT_OPEN");
+      if (action.type === "ANSWER_QUESTION") {
+        if (!action.answer.trim()) return fail("EMPTY_ANSWER");
+        now = action.at;
+        next = recordAnswer(state, q, action.answer, now);
+      } else {
+        if (q.askedTo === "client") return unchanged;
+        next = changedPoint({ ...state, questions: state.questions.map(item =>
+          item.id === q.id ? { ...item, askedTo: "client" } : item) },
+          q.pointId, p => ({ ...p, status: "on_hold", owner: "client" }));
+      }
+      break;
+    }
+    case "EDIT_POINT":
+    case "SET_MODE":
+    case "UPDATE_POINT": {
+      const patch = action.type === "EDIT_POINT" ? { text: action.text }
+        : action.type === "SET_MODE" ? { mode: action.mode } : action.patch;
+      if (Object.keys(patch).some(k => !["text","kind","priority","mode"].includes(k)) ||
+          (patch.text !== undefined && !patch.text.trim())) return fail("INVALID_EDIT");
+      const current = state.points.find(p => p.id === action.pointId)!;
+      const edited = { ...current, ...patch };
+      const content = edited.text !== current.text || edited.kind !== current.kind;
+      if (!content && edited.mode === current.mode && edited.priority === current.priority) return unchanged;
+      next = changedPoint(state, action.pointId, () => ({
+        ...edited, editedByUser: true,
+        ...(content ? { evidence: null, status: "unclear" as const, vagueWords: findVagueWords(edited.text) } : {}),
+      }));
+      break;
+    }
+    case "SET_STATUS": {
+      const p = state.points.find(item => item.id === action.pointId)!;
+      if (p.status === action.status) return unchanged;
+      if (action.status === "on_hold" || (action.status === "confirmed" &&
+          (!p.evidence || state.readback.corrections.some(c => c.pointId === p.id)))) return fail("REVIEW_REQUIRED");
+      next = changedPoint(state, action.pointId, item => ({ ...item, status: action.status, editedByUser: true }));
+      break;
+    }
+    case "READBACK_CORRECTION":
+    case "CLEAR_READBACK_CORRECTION": {
+      const corrections = state.readback.corrections.filter(c => c.pointId !== action.pointId);
+      next = state;
+      if (action.type === "READBACK_CORRECTION") {
+        if (!action.text.trim()) return fail("EMPTY_CORRECTION");
+        corrections.push({ pointId: action.pointId, text: action.text });
+        next = changedPoint(state, action.pointId, p => ({ ...p, evidence: null, status: "unclear" }));
+      } else if (corrections.length === state.readback.corrections.length) return unchanged;
+      next = { ...next, readback: { status: "draft", corrections } };
+      break;
+    }
+    case "READBACK_APPROVE":
+    case "APPROVE_READBACK":
+      if (state.readback.corrections.length || !state.points.length) return fail("REVIEW_REQUIRED");
+      if (state.readback.status === "approved") return unchanged;
+      next = { ...state, readback: { ...state.readback, status: "approved" } };
+      material = false;
+      break;
+    case "SET_TEAM": {
+      const members = new Set(action.team.map(m => m.id));
+      next = { ...state, team: action.team, tasks: state.tasks.map(t =>
+        t.ownerId !== null && !members.has(t.ownerId) ? { ...t, ownerId: null,
+          reason: t.onHold ? t.reason : "Owner removed" } : t) };
+      material = false;
+      break;
+    }
+    case "SET_TASKS": {
+      const report = validateTasks(action.tasks, state.points, state.team);
+      if (report.rejected.length) return fail("INVALID_TASKS");
+      next = { ...state, tasks: report.tasks };
+      material = false;
+      break;
+    }
+    case "REASSIGN_TASK":
+      if (!state.tasks.some(t => t.id === action.taskId)) return fail("TASK_NOT_FOUND");
+      next = { ...state, tasks: state.tasks.map(t =>
+        t.id === action.taskId ? { ...t, ownerId: action.ownerId } : t) };
+      material = false;
+      break;
+  }
+  if (material) next = { ...next, readback: { ...next.readback, status: "draft" } };
+  const brief = validateBrief({ ...next, updatedAt: now });
+  if (!brief) return fail("INVALID_BRIEF");
+  if (action.type === "SET_STATUS" && brief.points.find(p => p.id === action.pointId)?.status !== action.status) {
+    return fail("REVIEW_REQUIRED");
+  }
+  return { ok: true, brief };
+}
+
+/** React-compatible transition. Invalid actions preserve the exact previous snapshot. */
+export function reducer(state: Brief, action: Action, now?: string): Brief {
+  const result = tryApplyAction(state, action, now);
+  return result.ok ? result.brief : state;
+}
+
+export { reducer as briefReducer };

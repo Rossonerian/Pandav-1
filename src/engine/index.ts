@@ -1,4 +1,9 @@
-// STUB(Divyansh Raj): placeholder until Divyansh Raj lands real impl
+// Pure entry points shared by Node and browser callers.
+export * from "./decisions";
+export * from "./validate";
+export * from "./tasks";
+export * from "./createEmptyBrief";
+export { findVagueWords } from "./lexicon";
 export * from "./types";
 export * from "./verify";
 export * from "./clarity";

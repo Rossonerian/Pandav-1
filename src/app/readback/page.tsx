@@ -40,7 +40,7 @@ const GROUP_KEYS: ReadbackGroupKey[] = ["fixed", "flex", "out_of_scope", "still_
 
 function classifyPoint(point: Point): ReadbackGroupKey {
   if (point.kind === "out_of_scope") return "out_of_scope";
-  if (point.status !== "confirmed") return "still_needed";
+  if (point.status !== "confirmed" || point.mode === "unset") return "still_needed";
   if (point.mode === "lock") return "fixed";
   return "flex";
 }
@@ -316,7 +316,7 @@ export default function ReadbackPage() {
             variant="primary"
             disabled={!allChecked || isApproved}
             onClick={() => {
-              dispatch({ type: "APPROVE_READBACK" });
+              dispatch({ type: "READBACK_APPROVE", base: brief });
               show("Read-back approved");
             }}
           >

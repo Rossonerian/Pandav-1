@@ -16,10 +16,10 @@ Final package from Hardhik's plan task 15, plus the production readiness gate in
 ## B. Production readiness gate (SoT §14)
 
 - [ ] **Prod deployment on Vercel** with custom env; staging mirrors prod. Verify: Vercel project shows separate production and staging environments with the same variable names (values not checked here).
-- [ ] **Security headers** (CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy) in `middleware.ts` or `next.config`. Verify: `curl -sI <prod-url>` shows all four headers. Not yet implemented: `middleware.ts` is missing in this repo.
+- [ ] **Security headers** (CSP, X-Frame-Options, Referrer-Policy, Permissions-Policy) in `src/middleware.ts` or `next.config`. Verify: `curl -sI <prod-url>` shows all four headers (`src/middleware.ts` is present in this repo).
 - [ ] **Rate limiting** on all `/api/*` and **input length limits** enforced server-side. Verify: send 21 requests in one minute from one IP; the 21st returns `RATE_LIMITED` (limit from `RATE_LIMIT_PER_MIN`, default 20). Length limit verified by `tests/contract/api.test.ts` (8000 chars question, 2000 chars answer).
 - [ ] **Sentry live** with PII scrubbing (request text removed); alert on error spike. Verify: throw a test error in staging; the event arrives with no request text. Alert rule name: To be confirmed.
-- [ ] **`/api/health` monitored.** Verify: `curl <prod-url>/api/health` returns `{"ok":true,"version":...}`. Route not yet present in this repo.
+- [x] **`/api/health` route present** (`src/app/api/health/route.ts`). Live production monitoring: Human-only, open.
 - [ ] **Lighthouse**: Performance at least 90, Accessibility at least 95, Best Practices at least 95 on main screens. Verify: run Lighthouse CI on `/intake`, `/review`, `/interview`. Scores: To be confirmed.
 - [ ] **axe**: zero serious or critical issues on main screens. Verify: `tests/a11y` run passes. Interview page a11y is covered by the separate interview test, not by this checklist's engine tests. Status: To be confirmed.
 - [ ] **Eval**: 0 confirmed points without a valid quote across all fixtures; at least 80% of labelled points recovered. Verify: `tests/eval` reports both numbers. Labels in `fixtures/labels/` are not yet in the repo. Result: To be confirmed.
@@ -36,7 +36,11 @@ Final package from Hardhik's plan task 15, plus the production readiness gate in
 - [ ] All exports download and match the brief; nothing invented. Verify: download all five hand-off files; each bullet in `brief.md` maps to a point in `brief.json`.
 - [ ] Interview is fully keyboard-operable. Verify: complete one question using Tab, Enter and Alt+A only.
 
-## Known issues to disclose
+## Human-only, open
+
+- Deployed URL, public/shared repository URL, and Vercel production/staging environment parity.
+- Arnav's contribution statement, screenshots, demo recording, and GitHub Projects board status.
+- Live Lighthouse, axe, and real-AI bakery run timings on production, plus Vercel rollback test.
 
 - Engine, AI provider, UI primitives and non-interview screens are stubs (`// STUB(<owner>)`) until their owners land real implementations.
 - Items above marked **To be confirmed** are not decided yet and must be filled in before the submission is marked complete.

@@ -1,4 +1,4 @@
-import { getProvider } from "@/ai/provider";
+import { AiInvalidError, getProvider } from "@/ai/provider";
 import { parseAndRunAiRoute } from "@/ai/routeHelper";
 import {
   TeamSplitRequestSchema,
@@ -9,7 +9,8 @@ import type { Point, Task, TeamMember } from "@/engine/types";
 
 export const dynamic = "force-dynamic";
 
-function validateTasks(
+// The request contains a subset. The engine rechecks the full graph on receipt.
+function checkReturnedLinks(
   tasks: Task[],
   points: Point[],
   team: TeamMember[]
@@ -18,11 +19,15 @@ function validateTasks(
   const memberById = new Map(team.map((m) => [m.id, m]));
 
   const validated: Task[] = [];
+  const seen = new Set<string>();
   for (const task of tasks) {
-    const validPointIds = task.pointIds.filter((id) => pointById.has(id));
-    if (validPointIds.length === 0) {
-      continue;
+    const validPointIds = task.pointIds;
+    if (seen.has(task.id) || !validPointIds.length || new Set(validPointIds).size !== validPointIds.length ||
+        validPointIds.some(id => !pointById.has(id) || pointById.get(id)?.kind === "out_of_scope") ||
+        (task.ownerId !== null && !memberById.has(task.ownerId))) {
+      throw new AiInvalidError();
     }
+    seen.add(task.id);
 
     const hasUnclearPoint = validPointIds.some(
       (id) => pointById.get(id)?.status !== "confirmed"
@@ -38,13 +43,13 @@ function validateTasks(
     if (hasUnclearPoint && !task.onHold) {
       reason = "On hold because one or more linked points are not confirmed";
     } else if (zeroCapacity) {
-      reason = "On hold because assigned team member has 0 hoursPerWeek";
+      reason = "No weekly hours available";
     }
 
     validated.push({
       ...task,
       pointIds: validPointIds,
-      ownerId: zeroCapacity ? null : validOwnerId,
+      ownerId: validOwnerId,
       onHold,
       reason,
     });
@@ -53,6 +58,7 @@ function validateTasks(
   return validated;
 }
 
+/** Keep invalid associations out of proposed team work. */
 export async function POST(req: Request) {
   return parseAndRunAiRoute(
     req,
@@ -61,7 +67,7 @@ export async function POST(req: Request) {
     async (input): Promise<TeamSplitResponse> => {
       const provider = getProvider();
       const raw = await provider.teamSplit(input);
-      const tasks = validateTasks(raw.tasks, input.points, input.team);
+      const tasks = checkReturnedLinks(raw.tasks, input.points, input.team);
       return { tasks };
     }
   );

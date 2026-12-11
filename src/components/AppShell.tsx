@@ -7,6 +7,8 @@ import { Check, LayoutGrid, MoreHorizontal, Trash2 } from "lucide-react";
 import { useActiveBriefTitle, useBrief, useBriefs } from "@/engine/store/BriefProvider";
 import { useAuth } from "@/lib/auth";
 import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { AdvisorBuddy } from "@/components/buddy/AdvisorBuddy";
+import { BUDDY_ALLOWED_ROUTES, type BuddyRoute } from "@/components/buddy/rules";
 import { ClarityBar } from "@/components/feedback/ClarityBar";
 import { GlassButton } from "@/components/glass/GlassButton";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -37,7 +39,37 @@ const EASE = "ease-[cubic-bezier(0.2,0.8,0.2,1)]";
 
 function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
-  return () => window.removeEventListener("hashchange", onChange);
+  window.addEventListener("popstate", onChange);
+
+  const nav =
+    "navigation" in window
+      ? (window as Window & { navigation?: EventTarget }).navigation
+      : undefined;
+  nav?.addEventListener("navigatesuccess", onChange);
+
+  let timer: number | undefined;
+  const onClickCapture = (event: MouseEvent) => {
+    const target = event.target as Element | null;
+    const anchor = target?.closest?.('a[href*="#"]') as HTMLAnchorElement | null;
+    if (!anchor) return;
+    try {
+      const url = new URL(anchor.href, window.location.href);
+      if (url.origin !== window.location.origin) return;
+    } catch {
+      return;
+    }
+    if (timer !== undefined) window.clearTimeout(timer);
+    timer = window.setTimeout(onChange, 0);
+  };
+  document.addEventListener("click", onClickCapture, true);
+
+  return () => {
+    window.removeEventListener("hashchange", onChange);
+    window.removeEventListener("popstate", onChange);
+    nav?.removeEventListener("navigatesuccess", onChange);
+    document.removeEventListener("click", onClickCapture, true);
+    if (timer !== undefined) window.clearTimeout(timer);
+  };
 }
 
 function getServerHash() {
@@ -72,6 +104,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   if (pathname === "/" || pathname?.startsWith("/signin")) {
     return <>{children}</>;
   }
+
+  const showBuddy = Boolean(
+    pathname && BUDDY_ALLOWED_ROUTES.includes(pathname as BuddyRoute)
+  );
 
   const onDashboard = pathname === "/dashboard";
   const projectName = activeTitle ?? "No brief open";
@@ -247,9 +283,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           </ol>
         </nav>
       )}
-      <main id="main" className="mx-auto w-full max-w-[1440px] px-4 py-6 sm:py-8">
+      <main
+        id="main"
+        className={`mx-auto w-full max-w-[1440px] px-4 py-6 sm:py-8 ${showBuddy ? "pb-24 sm:pb-8" : ""}`}
+      >
         {children}
       </main>
+      {showBuddy ? <AdvisorBuddy /> : null}
 
       <Dialog open={moreOpen} onOpenChange={setMoreOpen}>
         <DialogContent className="sm:hidden">

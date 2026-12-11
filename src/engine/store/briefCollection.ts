@@ -1,6 +1,9 @@
 // Pure multi-brief collection logic (no React, no network). Request content
 // stays in this browser only: nothing here logs or transmits brief text.
 import { z } from "zod";
+import { createEmptyBrief as initialize } from "../createEmptyBrief";
+import { BriefSchema } from "../schemas";
+import { validateBrief } from "../validate";
 import { reducer, type Action } from "../reducer";
 import type { Brief } from "../types";
 
@@ -11,18 +14,13 @@ export const STORAGE_KEY_V2_CORRUPT = "briefready:v2:corrupt";
 
 export const UNTITLED = "Untitled brief";
 
-/** Existing lenient check, now expressed as a schema. State is kept as-is. */
-const briefStateSchema = z
-  .object({ version: z.literal(1), points: z.array(z.unknown()) })
-  .passthrough();
-
 const entrySchema = z.object({
   id: z.string().min(1),
   title: z.string(),
   titleEdited: z.boolean().optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
-  state: briefStateSchema,
+  state: z.unknown(),
 });
 
 const collectionShapeSchema = z.object({
@@ -53,25 +51,14 @@ export const EMPTY_COLLECTION: BriefCollection = {
   briefs: {},
 };
 
+/** Legacy empty-editor wrapper. The engine initializer always receives explicit time. */
 export function createEmptyBrief(now: string = new Date().toISOString()): Brief {
-  return {
-    version: 1,
-    request: "",
-    intake: { who: "", action: "", byWhen: "" },
-    points: [],
-    questions: [],
-    clientQuestions: [],
-    team: [],
-    tasks: [],
-    clarity: 0,
-    readback: { status: "draft", corrections: [] },
-    createdAt: now,
-    updatedAt: now,
-  };
+  return initialize("", undefined, now);
 }
 
+/** Check structure only. Storage recovery also verifies receipts and cross-record links. */
 export function isValidBrief(value: unknown): value is Brief {
-  return briefStateSchema.safeParse(value).success;
+  return BriefSchema.safeParse(value).success;
 }
 
 /** "Rosie, owner of Rosie's Bakery" -> "Rosie's Bakery". Falls back to "Untitled brief". */
@@ -84,12 +71,14 @@ export function deriveTitle(brief: Brief): string {
   return clean.length > 60 ? `${clean.slice(0, 59).trimEnd()}…` : clean || UNTITLED;
 }
 
+/** Generate an identifier at the store adapter, outside the reducer. */
 export function newId(): string {
   const c = typeof globalThis !== "undefined" ? globalThis.crypto : undefined;
   if (c && typeof c.randomUUID === "function") return c.randomUUID();
   return `b_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
 }
 
+/** Wrap a v1 brief in its existing v2 collection metadata. */
 export function makeEntry(
   state: Brief,
   opts: { id?: string; now?: string; title?: string } = {}
@@ -107,104 +96,118 @@ export function makeEntry(
 
 // ---------- persistence helpers ----------
 
+type Snapshot = { v2: string | null; v1: string | null };
+
 export type LoadResult = {
-  /** null means: nothing usable in storage, keep the in-memory default. */
   collection: BriefCollection | null;
   migrated: boolean;
   corrupt: boolean;
+  /** A null snapshot pauses writes, even when some entries could be recovered. */
+  snapshot: Snapshot | null;
+  recovery?: string;
 };
 
-function safeGet(storage: Storage, key: string): string | null {
-  try {
-    return storage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-/** Parse a v2 payload. Valid entries survive; invalid ones are dropped. */
-export function parseCollection(raw: unknown): BriefCollection | null {
+function recoverEntries(raw: unknown) {
   const shape = collectionShapeSchema.safeParse(raw);
   if (!shape.success) return null;
   const briefs: Record<string, BriefEntry> = {};
+  let partial = false;
   for (const [key, value] of Object.entries(shape.data.briefs)) {
     const entry = entrySchema.safeParse(value);
-    if (entry.success && entry.data.id === key) {
-      briefs[key] = entry.data as unknown as BriefEntry;
+    if (!entry.success || entry.data.id !== key || Object.hasOwn(Object.prototype, key)) {
+      partial = true;
+      continue;
     }
+    const state = validateBrief(entry.data.state);
+    if (state) briefs[key] = { ...entry.data, state };
+    else partial = true;
   }
-  const activeId =
-    shape.data.activeId && briefs[shape.data.activeId] ? shape.data.activeId : null;
-  return { version: 2, activeId, briefs };
+  const id = shape.data.activeId;
+  const activeId = id !== null && Object.hasOwn(briefs, id) ? id : null;
+  const collection: BriefCollection = { version: 2, activeId, briefs };
+  return { collection, partial: partial || activeId !== id };
 }
 
-/** Read v2, migrating v1 once. Never throws. Never deletes unreadable data. */
+/** Return every readable v2 entry, omitting damaged records from the in-memory view. */
+export function parseCollection(raw: unknown): BriefCollection | null {
+  return recoverEntries(raw)?.collection ?? null;
+}
+
+/** Keep damaged data in place and distinguish blocked storage from a clean first visit. */
 export function loadCollection(storage: Storage): LoadResult {
-  const rawV2 = safeGet(storage, STORAGE_KEY_V2);
-  if (rawV2 !== null) {
-    try {
-      const parsed = parseCollection(JSON.parse(rawV2));
-      if (parsed) return { collection: parsed, migrated: false, corrupt: false };
-    } catch {
-      // fall through to the corrupt branch
-    }
-    try {
-      // Preserve the unreadable payload once, then start empty.
-      if (safeGet(storage, STORAGE_KEY_V2_CORRUPT) === null) {
-        storage.setItem(STORAGE_KEY_V2_CORRUPT, rawV2);
-      }
-    } catch {
-      // ignore quota errors
-    }
-    return { collection: { ...EMPTY_COLLECTION, briefs: {} }, migrated: false, corrupt: true };
+  const empty = { collection: null, migrated: false, corrupt: false, snapshot: null };
+  let v2: string | null;
+  let v1: string | null;
+  try {
+    v2 = storage.getItem(STORAGE_KEY_V2);
+    v1 = v2 === null ? storage.getItem(STORAGE_KEY_V1) : null;
+  } catch {
+    return empty;
   }
+  const snapshot = { v2, v1 };
+  if (v2 === null && v1 === null) return { ...empty, snapshot };
 
-  const rawV1 = safeGet(storage, STORAGE_KEY_V1);
-  if (rawV1 !== null) {
-    try {
-      const parsed: unknown = JSON.parse(rawV1);
-      if (isValidBrief(parsed)) {
-        const entry = makeEntry(parsed);
-        const collection: BriefCollection = {
-          version: 2,
-          activeId: entry.id,
-          briefs: { [entry.id]: entry },
+  try {
+    if (v2 !== null) {
+      const recovered = recoverEntries(JSON.parse(v2));
+      if (recovered) {
+        const { collection, partial } = recovered;
+        return {
+          collection, corrupt: partial, migrated: false,
+          snapshot: partial ? null : snapshot,
+          recovery: partial ? v2 : undefined,
         };
-        return { collection, migrated: true, corrupt: false };
+      }
+    } else if (v1 !== null) {
+      const brief = validateBrief(JSON.parse(v1));
+      if (brief) {
+        const entry = makeEntry(brief);
+        const collection: BriefCollection = {
+          version: 2, activeId: entry.id, briefs: { [entry.id]: entry },
+        };
+        return { collection, migrated: true, corrupt: false, snapshot };
+      }
+    }
+  } catch {
+    // No payload or parser diagnostics leave this adapter.
+  }
+  if (v2 !== null) {
+    try {
+      if (storage.getItem(STORAGE_KEY_V2_CORRUPT) === null) {
+        storage.setItem(STORAGE_KEY_V2_CORRUPT, v2);
       }
     } catch {
-      // invalid v1 is left untouched
+      // The original remains in place even if making the recovery copy fails.
     }
   }
-  return { collection: null, migrated: false, corrupt: false };
+  return { ...empty, corrupt: true, recovery: v2 ?? v1 ?? undefined };
 }
 
-/** Write v2 and, once that succeeded, drop v1 (migration). Returns success. */
+/** Best-effort conflict detection. localStorage has no atomic compare-and-swap. */
 export function saveCollection(
   storage: Storage,
   collection: BriefCollection,
-  opts: { removeV1?: boolean } = {}
+  opts: { removeV1?: boolean; expected?: Snapshot } = {}
 ): boolean {
   try {
+    const expected = opts.expected ?? loadCollection(storage).snapshot;
+    if (!expected || storage.getItem(STORAGE_KEY_V2) !== expected.v2) return false;
+    if (expected.v2 === null && storage.getItem(STORAGE_KEY_V1) !== expected.v1) return false;
     storage.setItem(STORAGE_KEY_V2, JSON.stringify(collection));
+    if (opts.removeV1 && expected.v1 !== null && storage.getItem(STORAGE_KEY_V1) === expected.v1) {
+      storage.removeItem(STORAGE_KEY_V1);
+    }
+    return true;
   } catch {
     return false;
   }
-  if (opts.removeV1) {
-    try {
-      storage.removeItem(STORAGE_KEY_V1);
-    } catch {
-      // ignore
-    }
-  }
-  return true;
 }
 
 // ---------- reducer ----------
 
 export type CollectionAction =
   | { type: "HYDRATE"; collection: BriefCollection }
-  | { type: "BRIEF"; action: Action; now: string; id: string }
+  | { type: "BRIEF"; action: Action; now: string; id: string; targetId?: string | null }
   | { type: "CREATE"; id: string; state: Brief; now: string; title?: string }
   | { type: "OPEN"; id: string }
   | { type: "RENAME"; id: string; title: string; now: string }
@@ -212,6 +215,7 @@ export type CollectionAction =
   | { type: "DUPLICATE"; id: string; newId: string; now: string }
   | { type: "CLEAR_ACTIVE"; now: string };
 
+/** Apply collection changes without consulting the clock or browser storage. */
 export function collectionReducer(
   state: BriefCollection,
   action: CollectionAction
@@ -221,10 +225,13 @@ export function collectionReducer(
       return action.collection;
 
     case "BRIEF": {
+      if (action.targetId !== undefined && action.targetId !== state.activeId) return state;
       const current = state.activeId ? state.briefs[state.activeId] : undefined;
       if (!current) {
         // First edit with no brief yet: lazily create one from an empty brief.
-        const next = reducer(createEmptyBrief(action.now), action.action);
+        const blank = createEmptyBrief(action.now);
+        const next = reducer(blank, action.action, action.now);
+        if (next === blank) return state;
         const entry = makeEntry(next, { id: action.id, now: action.now });
         return {
           ...state,
@@ -232,7 +239,7 @@ export function collectionReducer(
           briefs: { ...state.briefs, [entry.id]: { ...entry, updatedAt: action.now } },
         };
       }
-      const next = reducer(current.state, action.action);
+      const next = reducer(current.state, action.action, action.now);
       if (next === current.state) return state;
       return {
         ...state,
@@ -325,6 +332,7 @@ function structuredCloneSafe<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
 }
 
+/** List the most recently updated briefs first. */
 export function sortedBriefs(collection: BriefCollection): BriefEntry[] {
   return Object.values(collection.briefs).sort((a, b) =>
     a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0
