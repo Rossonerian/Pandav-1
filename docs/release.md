@@ -1,35 +1,35 @@
-# Release & Rollback Runbook
+# Release & Rollback Process
 
 ## Environments
-| Environment | Branch | `NEXT_PUBLIC_APP_ENV` | `AI_PROVIDER` |
-|---|---|---|---|
-| Preview | PR branches | `preview` | `mock` (or staging test key) |
-| Staging | `staging` | `preview` | Real provider (after benchmark) |
-| Production | `main` | `production` | Real provider |
+- **Preview:** Every pull request gets an automatic Vercel preview deployment (`AI_PROVIDER=mock` unless staging keys are configured).
+- **Staging:** `staging` branch deploys to the Vercel staging environment (mirrors production env vars).
+- **Production:** `main` branch deploys to production. Protected by CI checks + 1 owner approval.
 
-## Standard Release Process
-1. **CI Gate:** Ensure GitHub Actions (`checks` and `secret-scan`) are green on the PR targeting `staging` or `main`.
-2. **Staging Sign-off:**
-   - Merge to `staging` and wait for Vercel staging deployment.
-   - Verify `GET /api/health` returns `{"ok":true,"version":"..."}`.
-   - Run the bakery flow (`/intake` → `/review` → `/interview` → `/readback` → `/team`).
-   - Confirm Sentry receives zero scrubbed-PII leaks and zero unexpected errors.
-3. **Promote to Production:**
-   - Open PR from `staging` → `main`, get 1 owner approval, and merge (no force-push).
-4. **Production Smoke Test:**
-   - `curl -sI https://<prod-domain>/intake` → verify `Content-Security-Policy`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`.
-   - `curl -sf https://<prod-domain>/api/health` → `{"ok":true,"version":"..."}`.
-5. **Tag Release:**
-   - `git tag -a v0.x.y -m "Release v0.x.y" && git push origin v0.x.y`.
+## Release Checklist
+1. **Merge to `staging`:** Verify CI (`typecheck`, `lint`, `unit`, `contract`, `build`, `secret-scan`) is green.
+2. **Staging sign-off:**
+   - Check `/api/health` returns `200 { "ok": true, "version": "..." }`.
+   - Verify security headers (`CSP`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`).
+   - Run the Bakery flow end-to-end on staging.
+   - Confirm Sentry receives a test error with **zero request text** (scrubbed by `scrubSentryEvent`).
+3. **Promote to production:** Open PR from `staging` -> `main`, get 1 review approval, merge.
+4. **Smoke test production:**
+   - `curl -sI https://<prod-url>/api/health`
+   - Open `/intake` in a private window and verify no console errors.
+5. **Tag release:**
+   ```bash
+   git tag -a v0.1.0 -m "Release v0.1.0"
+   git push origin v0.1.0
+   ```
 
 ## Rollback Procedure
-If production exhibits elevated 5xx errors in Sentry, a failed `/api/health` check, or a broken user flow:
-1. **Immediate Rollback (Vercel):**
-   - Open Vercel Dashboard → Project → **Deployments** → locate the last known-good Production deployment → **⋯ → Promote to Production** (or via CLI: `vercel promote <previous-deployment-url>`).
-2. **Verify Rollback:**
-   - Confirm `GET /api/health` returns `200 OK` and `/intake` loads cleanly in a private browser window.
-3. **Post-Incident:**
-   - Open a `fix:` PR against `main` with a regression test before re-deploying.
+1. In the Vercel dashboard, open **Deployments** for the production project.
+2. Locate the previous known-good production deployment.
+3. Click **... -> Promote to Production**.
+4. Verify `curl -s https://<prod-url>/api/health` returns `200 OK` and `/intake` loads cleanly.
+5. Record the rollback in the incident log below.
 
 ## Rollback Rehearsal Log
-- **Status:** Procedure documented; live Vercel dashboard rehearsal to be recorded once production Vercel project & team env vars are finalized.
+- **Date:** To be confirmed (rehearse once Vercel project is connected)
+- **Previous Deployment ID:** To be confirmed
+- **Verification:** To be confirmed

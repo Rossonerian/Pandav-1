@@ -1,76 +1,35 @@
-import { NextResponse } from "next/server";
 import { getProvider } from "@/ai/provider";
-import { ExtractRequestSchema, ExtractResponseSchema } from "@/ai/schemas";
-import type { Brief, Point } from "@/engine/types";
-import { verifyQuote } from "@/engine/verify";
-import { apiError, handleRouteError, withTimeout } from "../_shared";
+import { parseAndRunAiRoute } from "@/ai/routeHelper";
+import {
+  ExtractRequestSchema,
+  ExtractResponseSchema,
+  type ExtractResponse,
+} from "@/ai/schemas";
+import { findVagueWords, mergeVagueWords } from "@/engine/lexicon";
+import { verifyPoints } from "@/engine/verify";
 
 export const dynamic = "force-dynamic";
 
-function verifyExtractedPoints(points: Point[], request: string): Point[] {
-  const syntheticBrief: Brief = {
-    version: 1,
-    request,
-    intake: { who: "", action: "", byWhen: "" },
-    points: [],
-    questions: [],
-    clientQuestions: [],
-    team: [],
-    tasks: [],
-    clarity: 0,
-    readback: { status: "draft", corrections: [] },
-    createdAt: "",
-    updatedAt: "",
-  };
+/** Verify every provider receipt before returning the extraction. */
+export async function POST(req: Request) {
+  return parseAndRunAiRoute(
+    req,
+    ExtractRequestSchema,
+    ExtractResponseSchema,
+    async (input): Promise<ExtractResponse> => {
+      const provider = getProvider();
+      const raw = await provider.extract(input);
+      const verifiedPoints = verifyPoints(raw.points, input.request, []);
+      const vagueWords = mergeVagueWords([
+        ...findVagueWords(input.request),
+        ...raw.vagueWords,
+        ...verifiedPoints.flatMap((p) => p.vagueWords),
+      ]);
 
-  return points.map((point) => {
-    const quote = point.evidence?.quote ?? "";
-    const hasValidQuote = quote.length > 0 && verifyQuote(quote, syntheticBrief);
-
-    if (!hasValidQuote) {
       return {
-        ...point,
-        evidence: null,
-        status: point.status === "confirmed" ? "unclear" : point.status,
+        points: verifiedPoints,
+        vagueWords,
       };
     }
-
-    return point;
-  });
-}
-
-export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("BAD_INPUT", "Invalid JSON body", 400);
-  }
-
-  const parsed = ExtractRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError("BAD_INPUT", "Invalid request payload", 400);
-  }
-
-  try {
-    const provider = getProvider();
-    const rawResult = await withTimeout(provider.extract(parsed.data));
-
-    const validated = ExtractResponseSchema.safeParse(rawResult);
-    if (!validated.success) {
-      return apiError("AI_INVALID", "Invalid AI response", 502);
-    }
-
-    const verifiedPoints = verifyExtractedPoints(
-      validated.data.points,
-      parsed.data.request
-    );
-
-    return NextResponse.json({
-      points: verifiedPoints,
-      vagueWords: validated.data.vagueWords,
-    });
-  } catch (err) {
-    return handleRouteError(err);
-  }
+  );
 }

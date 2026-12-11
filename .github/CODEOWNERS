@@ -1,33 +1,47 @@
-# Ownership mirrors SOURCE_OF_TRUTH.md §5
-# Update @handles to match GitHub usernames if they differ.
+# BriefReady CODEOWNERS — mirrors SOURCE_OF_TRUTH.md §5
+# Update handles to match GitHub usernames before enabling branch protection.
 
-# Default / App shell & Interview — Hardhik
-*                                   @Rossonerian
-/src/app/page.tsx                   @Rossonerian
-/src/app/(workspace)/interview/     @Rossonerian
+# Product & shell
+/SOURCE_OF_TRUTH.md        @hardhik @divyansh-raj
+/src/app/page.tsx          @hardhik
+/src/app/dashboard/        @hardhik
+/src/app/signin/           @hardhik
+/src/app/(workspace)/interview/ @hardhik
+/src/components/AppShell.tsx    @hardhik
+/src/components/buddy/          @hardhik
+/src/components/landing/        @hardhik
+/src/components/dashboard/      @hardhik
 
-# UI & Design System — Divyansh Rai
-/src/app/(workspace)/intake/        @divyansh-rai
-/src/app/(workspace)/review/        @divyansh-rai
-/src/app/readback/                  @divyansh-rai
-/src/app/team/                      @divyansh-rai
-/src/app/dev/gallery/               @divyansh-rai
-/src/components/ui/                 @divyansh-rai
-/src/components/feedback/           @divyansh-rai
-/src/styles/tokens.css              @divyansh-rai
+# UI & styling
+/src/app/(workspace)/_components/ @divyansh-rai
+/src/app/(workspace)/template.tsx @divyansh-rai
+/src/app/(workspace)/intake/    @divyansh-rai
+/src/app/(workspace)/review/    @divyansh-rai
+/src/app/readback/              @divyansh-rai
+/src/app/team/                  @divyansh-rai
+/src/app/dev/gallery/           @divyansh-rai
+/src/components/ui/             @divyansh-rai
+/src/components/feedback/       @divyansh-rai @hardhik
+/src/components/glass/          @divyansh-rai
+/src/components/motion/         @divyansh-rai
+/src/components/theme/          @divyansh-rai
+/src/components/wip/            @divyansh-rai
+/src/styles/tokens.css          @divyansh-rai
 
-# Engine & Contracts — Divyansh Raj
-/src/engine/                        @divyansh-raj
-/src/lib/                           @divyansh-raj
+# Engine & contracts
+/src/engine/               @divyansh-raj
+/src/lib/                  @divyansh-raj
 
-# AI, API Routes, CI & Ops — Arnav Kashyap
-/src/ai/                            @arnav-kashyap
-/src/app/api/                       @arnav-kashyap
-/src/middleware.ts                  @arnav-kashyap
-/next.config.ts                     @arnav-kashyap
-/.github/                           @arnav-kashyap
+# AI layer, API routes, middleware, CI & ops
+/src/ai/                   @arnav-kashyap
+/src/app/api/              @arnav-kashyap
+/src/app/api/extract/      @arnav-kashyap @divyansh-raj
+/src/middleware.ts         @arnav-kashyap
+/next.config.ts            @arnav-kashyap
+/vercel.json               @arnav-kashyap
+/.github/                  @arnav-kashyap
 
-# Fixtures & Tests — Maithili
-/fixtures/                          @maithili
-/tests/                             @maithili
-/.env.example                       @maithili
+# Fixtures, tests & env docs
+/fixtures/                 @maithili
+/tests/                    @maithili
+/.env.example              @maithili

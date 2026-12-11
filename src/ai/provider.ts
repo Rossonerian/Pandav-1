@@ -1,26 +1,39 @@
-import { z } from "zod";
-import { mockProvider } from "./mockProvider";
+import type { z } from "zod";
 import {
-  buildExtractPrompt,
-  buildFollowupPrompt,
-  buildQuestionPrompt,
-  buildTeamSplitPrompt,
-} from "./prompts";
+  EXTRACTION_TEMPERATURE,
+  extractionSystemPrompt,
+  formatExtractionInput,
+} from "./prompts/extract";
 import {
-  ExtractResponseSchema,
-  FollowupResponseSchema,
-  QuestionResponseSchema,
-  TeamSplitResponseSchema,
-  type ApiErrorCode,
+  FOLLOWUP_TEMPERATURE,
+  followupSystemPrompt,
+  formatFollowupInput,
+} from "./prompts/followup";
+import {
+  formatQuestionInput,
+  QUESTION_TEMPERATURE,
+  questionSystemPrompt,
+} from "./prompts/question";
+import {
+  formatTeamSplitInput,
+  TEAM_SPLIT_TEMPERATURE,
+  teamSplitSystemPrompt,
+} from "./prompts/teamSplit";
+import {
   type ExtractRequest,
   type ExtractResponse,
+  ExtractResponseSchema,
   type FollowupRequest,
   type FollowupResponse,
+  FollowupResponseSchema,
   type QuestionRequest,
   type QuestionResponse,
+  QuestionResponseSchema,
   type TeamSplitRequest,
   type TeamSplitResponse,
+  TeamSplitResponseSchema,
 } from "./schemas";
+import { mockProvider } from "./mockProvider";
 
 export interface CompleteOptions<T> {
   system: string;
@@ -30,255 +43,300 @@ export interface CompleteOptions<T> {
   timeoutMs?: number;
 }
 
-export class AiError extends Error {
-  readonly code: ApiErrorCode;
-
-  constructor(code: ApiErrorCode, message: string) {
-    super(message);
-    this.name = "AiError";
-    this.code = code;
-  }
-}
-
 export interface AiProvider {
+  complete<T>(options: CompleteOptions<T>): Promise<T>;
   extract(input: ExtractRequest): Promise<ExtractResponse>;
   question(input: QuestionRequest): Promise<QuestionResponse>;
   followup(input: FollowupRequest): Promise<FollowupResponse>;
   teamSplit(input: TeamSplitRequest): Promise<TeamSplitResponse>;
 }
 
-const DEFAULT_TIMEOUT_MS = 30_000;
-const MAX_HTTP_RETRIES = 2;
-const RETRY_DELAYS_MS = [500, 1500];
+export class AiTimeoutError extends Error {
+  constructor(message = "AI request timed out") {
+    super(message);
+    this.name = "AiTimeoutError";
+  }
+}
 
-function getTimeoutMs(override?: number): number {
-  if (override && Number.isFinite(override) && override > 0) return override;
-  const env = Number(process.env.AI_TIMEOUT_MS);
-  return Number.isFinite(env) && env > 0 ? env : DEFAULT_TIMEOUT_MS;
+export class AiInvalidError extends Error {
+  constructor(message = "AI response failed schema validation") {
+    super(message);
+    this.name = "AiInvalidError";
+  }
+}
+
+export class AiTransientError extends Error {
+  constructor(
+    public readonly status: number,
+    message = `Upstream AI error (${status})`
+  ) {
+    super(message);
+    this.name = "AiTransientError";
+  }
+}
+
+export function getDefaultTimeoutMs(): number {
+  const envTimeout = Number(process.env.AI_TIMEOUT_MS);
+  return Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 30000;
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function extractJsonText(raw: string): string {
+function stripJsonFences(raw: string): string {
   const trimmed = raw.trim();
-  const fenced = trimmed.match(/^```(?:json)?\s*\n?([\s\S]*?)\n?```$/i);
-  return fenced ? fenced[1].trim() : trimmed;
+  const match = /^```(?:json)?\s*\r?\n?([\s\S]*?)\r?\n?```$/i.exec(trimmed);
+  return match ? match[1].trim() : trimmed;
 }
 
-async function callProviderApi(params: {
-  provider: string;
+function formatZodError(error: z.ZodError): string {
+  return error.issues
+    .slice(0, 8)
+    .map((issue) => `${issue.path.join(".") || "root"}: ${issue.message}`)
+    .join("; ");
+}
+
+async function callUpstreamJson(params: {
+  providerName: string;
   apiKey: string;
   model: string;
   system: string;
   user: string;
   temperature: number;
   timeoutMs: number;
-}): Promise<string> {
-  const { provider, apiKey, model, system, user, temperature, timeoutMs } =
-    params;
+}): Promise<unknown> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), params.timeoutMs);
 
-  let lastStatus = 0;
-  for (let attempt = 0; attempt <= MAX_HTTP_RETRIES; attempt++) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    let url: string;
+    let headers: Record<string, string>;
+    let body: unknown;
 
-    try {
-      let res: Response;
-
-      if (provider === "anthropic") {
-        res = await fetch("https://api.anthropic.com/v1/messages", {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "content-type": "application/json",
-            "x-api-key": apiKey,
-            "anthropic-version": "2023-06-01",
-          },
-          body: JSON.stringify({
-            model,
-            max_tokens: 4096,
-            temperature,
-            system,
-            messages: [{ role: "user", content: user }],
-          }),
-        });
-      } else if (provider === "gemini") {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-          model
-        )}:generateContent?key=${encodeURIComponent(apiKey)}`;
-        res = await fetch(url, {
-          method: "POST",
-          signal: controller.signal,
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            systemInstruction: { parts: [{ text: system }] },
-            contents: [{ role: "user", parts: [{ text: user }] }],
-            generationConfig: {
-              temperature,
-              responseMimeType: "application/json",
-            },
-          }),
-        });
-      } else {
-        // Default: OpenAI-compatible chat completions
-        const baseUrl =
-          process.env.AI_BASE_URL ?? "https://api.openai.com/v1";
-        res = await fetch(`${baseUrl.replace(/\/$/, "")}/chat/completions`, {
-          method: "POST",
-          signal: controller.signal,
-          headers: {
-            "content-type": "application/json",
-            authorization: `Bearer ${apiKey}`,
-          },
-          body: JSON.stringify({
-            model,
-            temperature,
-            response_format: { type: "json_object" },
-            messages: [
-              { role: "system", content: system },
-              { role: "user", content: user },
-            ],
-          }),
-        });
-      }
-
-      lastStatus = res.status;
-
-      if (res.status === 429 || res.status >= 500) {
-        if (attempt < MAX_HTTP_RETRIES) {
-          await sleep(RETRY_DELAYS_MS[attempt] ?? 1500);
-          continue;
-        }
-        if (res.status === 429) {
-          throw new AiError("RATE_LIMITED", "AI provider rate limited");
-        }
-        throw new AiError("INTERNAL", `AI provider error (${res.status})`);
-      }
-
-      if (!res.ok) {
-        throw new AiError("INTERNAL", `AI provider rejected request (${res.status})`);
-      }
-
-      const data = (await res.json()) as Record<string, unknown>;
-
-      if (provider === "anthropic") {
-        const content = data.content as Array<{ text?: string }> | undefined;
-        return content?.[0]?.text ?? "";
-      }
-
-      if (provider === "gemini") {
-        const candidates = data.candidates as
-          | Array<{ content?: { parts?: Array<{ text?: string }> } }>
-          | undefined;
-        return candidates?.[0]?.content?.parts?.[0]?.text ?? "";
-      }
-
-      const choices = data.choices as
-        | Array<{ message?: { content?: string } }>
-        | undefined;
-      return choices?.[0]?.message?.content ?? "";
-    } catch (err) {
-      if (err instanceof AiError) throw err;
-      if (err instanceof Error && err.name === "AbortError") {
-        throw new AiError("AI_TIMEOUT", "AI request timed out");
-      }
-      if (attempt < MAX_HTTP_RETRIES) {
-        await sleep(RETRY_DELAYS_MS[attempt] ?? 1500);
-        continue;
-      }
-      throw new AiError(
-        "INTERNAL",
-        lastStatus ? `AI provider error (${lastStatus})` : "AI provider request failed"
-      );
-    } finally {
-      clearTimeout(timer);
+    if (params.providerName === "anthropic") {
+      url =
+        process.env.AI_BASE_URL ?? "https://api.anthropic.com/v1/messages";
+      headers = {
+        "content-type": "application/json",
+        "x-api-key": params.apiKey,
+        "anthropic-version": "2023-06-01",
+      };
+      body = {
+        model: params.model,
+        max_tokens: 4096,
+        temperature: params.temperature,
+        system: params.system,
+        messages: [{ role: "user", content: params.user }],
+      };
+    } else if (params.providerName === "gemini") {
+      const base =
+        process.env.AI_BASE_URL ??
+        "https://generativelanguage.googleapis.com/v1beta";
+      url = `${base}/models/${encodeURIComponent(params.model)}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+      headers = { "content-type": "application/json" };
+      body = {
+        systemInstruction: { parts: [{ text: params.system }] },
+        contents: [{ role: "user", parts: [{ text: params.user }] }],
+        generationConfig: {
+          temperature: params.temperature,
+          responseMimeType: "application/json",
+        },
+      };
+    } else {
+      // Default: OpenAI-compatible chat completions
+      url =
+        process.env.AI_BASE_URL ??
+        "https://api.openai.com/v1/chat/completions";
+      headers = {
+        "content-type": "application/json",
+        authorization: `Bearer ${params.apiKey}`,
+      };
+      body = {
+        model: params.model,
+        temperature: params.temperature,
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: params.system },
+          { role: "user", content: params.user },
+        ],
+      };
     }
-  }
 
-  throw new AiError("INTERNAL", "AI provider request failed");
-}
-
-/**
- * Calls the configured real AI provider, parses output with Zod, and retries
- * once with the validation error appended if parsing fails.
- */
-export async function complete<T>(opts: CompleteOptions<T>): Promise<T> {
-  const provider = (process.env.AI_PROVIDER ?? "mock").toLowerCase();
-  const apiKey = process.env.AI_API_KEY ?? "";
-  const model = process.env.AI_MODEL ?? "";
-
-  if (!apiKey || !model) {
-    throw new AiError(
-      "INTERNAL",
-      "AI_API_KEY and AI_MODEL must be configured for non-mock providers"
-    );
-  }
-
-  const temperature = opts.temperature ?? 0.2;
-  const timeoutMs = getTimeoutMs(opts.timeoutMs);
-
-  let currentUser = opts.user;
-  for (let schemaAttempt = 0; schemaAttempt < 2; schemaAttempt++) {
-    const raw = await callProviderApi({
-      provider,
-      apiKey,
-      model,
-      system: opts.system,
-      user: currentUser,
-      temperature,
-      timeoutMs,
+    const res = await fetch(url, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal: controller.signal,
     });
 
-    let parsedJson: unknown;
+    if (res.status === 429 || res.status >= 500) {
+      throw new AiTransientError(res.status);
+    }
+
+    if (!res.ok) {
+      throw new Error(`AI provider returned HTTP ${res.status}`);
+    }
+
+    const payload = (await res.json()) as Record<string, unknown>;
+    let textContent: string | undefined;
+
+    if (params.providerName === "anthropic") {
+      const content = payload.content as Array<{ text?: string }> | undefined;
+      textContent = content?.[0]?.text;
+    } else if (params.providerName === "gemini") {
+      const candidates = payload.candidates as
+        | Array<{ content?: { parts?: Array<{ text?: string }> } }>
+        | undefined;
+      textContent = candidates?.[0]?.content?.parts?.[0]?.text;
+    } else {
+      const choices = payload.choices as
+        | Array<{ message?: { content?: string } }>
+        | undefined;
+      textContent = choices?.[0]?.message?.content;
+    }
+
+    if (!textContent) {
+      throw new AiInvalidError("AI provider returned empty content");
+    }
+
     try {
-      parsedJson = JSON.parse(extractJsonText(raw));
+      return JSON.parse(stripJsonFences(textContent));
     } catch {
-      if (schemaAttempt === 0) {
-        currentUser = `${opts.user}\n\nPREVIOUS OUTPUT WAS NOT VALID JSON. Return ONLY valid JSON matching the schema.`;
-        continue;
-      }
-      throw new AiError("AI_INVALID", "AI response was not valid JSON");
+      throw new AiInvalidError("AI provider returned non-JSON content");
     }
-
-    const validated = opts.schema.safeParse(parsedJson);
-    if (validated.success) {
-      return validated.data;
+  } catch (err) {
+    if (err instanceof Error && err.name === "AbortError") {
+      throw new AiTimeoutError();
     }
-
-    if (schemaAttempt === 0) {
-      const issues = validated.error.issues
-        .map((i) => `${i.path.join(".")}: ${i.message}`)
-        .join("; ");
-      currentUser = `${opts.user}\n\nPREVIOUS OUTPUT FAILED VALIDATION: ${issues}. Fix these issues and return ONLY valid JSON.`;
-      continue;
-    }
-
-    throw new AiError("AI_INVALID", "AI response failed schema validation");
+    throw err;
+  } finally {
+    clearTimeout(timer);
   }
-
-  throw new AiError("AI_INVALID", "AI response failed schema validation");
 }
 
-const realProvider: AiProvider = {
-  extract(input) {
-    const prompt = buildExtractPrompt(input.request, input.intake);
-    return complete({ ...prompt, schema: ExtractResponseSchema });
-  },
-  question(input) {
-    const prompt = buildQuestionPrompt(input);
-    return complete({ ...prompt, schema: QuestionResponseSchema });
-  },
-  followup(input) {
-    const prompt = buildFollowupPrompt(input);
-    return complete({ ...prompt, schema: FollowupResponseSchema });
-  },
-  teamSplit(input) {
-    const prompt = buildTeamSplitPrompt(input);
-    return complete({ ...prompt, schema: TeamSplitResponseSchema });
-  },
-};
+export async function completeWithRetry<T>(
+  rawCall: (userPrompt: string, timeoutMs: number) => Promise<unknown>,
+  options: CompleteOptions<T>
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? getDefaultTimeoutMs();
+  const deadline = Date.now() + timeoutMs;
+  const maxTransientRetries = 2;
+
+  const invokeWithBackoff = async (prompt: string): Promise<unknown> => {
+    let attempt = 0;
+    while (true) {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new AiTimeoutError();
+      }
+      try {
+        return await rawCall(prompt, remaining);
+      } catch (err) {
+        if (err instanceof AiTransientError && attempt < maxTransientRetries) {
+          attempt += 1;
+          const baseDelay = process.env.NODE_ENV === "test" ? 10 : 500;
+          const backoffMs = Math.min(baseDelay * 2 ** (attempt - 1), remaining);
+          if (backoffMs > 0) {
+            await sleep(backoffMs);
+          }
+          continue;
+        }
+        throw err;
+      }
+    }
+  };
+
+  let firstValidationError = "";
+  try {
+    const firstRaw = await invokeWithBackoff(options.user);
+    const firstParsed = options.schema.safeParse(firstRaw);
+    if (firstParsed.success) {
+      return firstParsed.data;
+    }
+    firstValidationError = formatZodError(firstParsed.error);
+  } catch (err) {
+    if (!(err instanceof AiInvalidError)) {
+      throw err;
+    }
+    firstValidationError = err.message;
+  }
+
+  // Retry once with the validation error appended (SoT §9)
+  const retryPrompt = `${options.user}\n\nPrevious output failed validation (${firstValidationError}). Return valid JSON matching the schema only.`;
+  const secondRaw = await invokeWithBackoff(retryPrompt);
+  const secondParsed = options.schema.safeParse(secondRaw);
+  if (!secondParsed.success) {
+    throw new AiInvalidError(
+      `AI response failed schema validation after retry: ${formatZodError(secondParsed.error)}`
+    );
+  }
+  return secondParsed.data;
+}
+
+function createFetchProvider(providerName: string): AiProvider {
+  const apiKey = process.env.AI_API_KEY ?? "";
+  const model = process.env.AI_MODEL ?? "";
+  if (!apiKey || !model) {
+    throw new Error("AI_API_KEY and AI_MODEL must be set for real AI provider");
+  }
+
+  const provider: AiProvider = {
+    async complete<T>(options: CompleteOptions<T>): Promise<T> {
+      return completeWithRetry(
+        (userPrompt, timeoutMs) =>
+          callUpstreamJson({
+            providerName,
+            apiKey,
+            model,
+            system: options.system,
+            user: userPrompt,
+            temperature: options.temperature ?? 0.2,
+            timeoutMs,
+          }),
+        options
+      );
+    },
+
+    extract(input: ExtractRequest): Promise<ExtractResponse> {
+      return provider.complete({
+        system: extractionSystemPrompt,
+        user: formatExtractionInput(input.request, input.intake),
+        schema: ExtractResponseSchema,
+        temperature: EXTRACTION_TEMPERATURE,
+      });
+    },
+
+    question(input: QuestionRequest): Promise<QuestionResponse> {
+      return provider.complete({
+        system: questionSystemPrompt,
+        user: formatQuestionInput(input),
+        schema: QuestionResponseSchema,
+        temperature: QUESTION_TEMPERATURE,
+      });
+    },
+
+    followup(input: FollowupRequest): Promise<FollowupResponse> {
+      return provider.complete({
+        system: followupSystemPrompt,
+        user: formatFollowupInput(input),
+        schema: FollowupResponseSchema,
+        temperature: FOLLOWUP_TEMPERATURE,
+      });
+    },
+
+    teamSplit(input: TeamSplitRequest): Promise<TeamSplitResponse> {
+      return provider.complete({
+        system: teamSplitSystemPrompt,
+        user: formatTeamSplitInput(input),
+        schema: TeamSplitResponseSchema,
+        temperature: TEAM_SPLIT_TEMPERATURE,
+      });
+    },
+  };
+
+  return provider;
+}
 
 export function getProvider(): AiProvider {
   const provider = (process.env.AI_PROVIDER ?? "mock").toLowerCase();
@@ -290,7 +348,7 @@ export function getProvider(): AiProvider {
     provider === "anthropic" ||
     provider === "gemini"
   ) {
-    return realProvider;
+    return createFetchProvider(provider);
   }
-  throw new AiError("INTERNAL", `Unknown AI_PROVIDER: ${provider}`);
+  throw new Error(`Unsupported AI_PROVIDER: ${provider}`);
 }

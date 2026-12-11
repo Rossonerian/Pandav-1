@@ -1,34 +1,33 @@
-import { NextResponse } from "next/server";
-import type { NextRequest } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 
 const MAX_API_BODY_BYTES = 64 * 1024; // 64 KB
 const DEFAULT_RATE_LIMIT_PER_MIN = 20;
-const WINDOW_MS = 60_000;
 
-// In-memory fallback for local dev, CI, and mock mode when Upstash is not configured.
-const memoryBuckets = new Map<string, { count: number; resetAt: number }>();
+type RateBucket = { count: number; resetAt: number };
+const memoryBuckets = new Map<string, RateBucket>();
 
-const CSP_HEADER = [
-  "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob:",
-  "font-src 'self' https://fonts.gstatic.com data:",
-  "connect-src 'self' https://*.sentry.io https://*.ingest.sentry.io",
-  "frame-ancestors 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-].join("; ");
+export const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Security-Policy": [
+    "default-src 'self'",
+    "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob:",
+    "font-src 'self' data:",
+    "connect-src 'self' https://*.ingest.sentry.io https://*.sentry.io",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; "),
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "strict-origin-when-cross-origin",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "X-Content-Type-Options": "nosniff",
+};
 
-export function applySecurityHeaders(res: NextResponse): NextResponse {
-  res.headers.set("Content-Security-Policy", CSP_HEADER);
-  res.headers.set("X-Frame-Options", "DENY");
-  res.headers.set("X-Content-Type-Options", "nosniff");
-  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
-  res.headers.set(
-    "Permissions-Policy",
-    "camera=(), microphone=(), geolocation=()"
-  );
+function applySecurityHeaders(res: NextResponse): NextResponse {
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    res.headers.set(key, value);
+  }
   return res;
 }
 
@@ -38,7 +37,7 @@ function getClientIp(req: NextRequest): string {
     const first = forwarded.split(",")[0]?.trim();
     if (first) return first;
   }
-  return req.headers.get("x-real-ip") ?? "127.0.0.1";
+  return req.headers.get("x-real-ip")?.trim() || "127.0.0.1";
 }
 
 function getRateLimitPerMin(): number {
@@ -50,12 +49,16 @@ async function checkRateLimit(
   ip: string,
   limit: number
 ): Promise<{ allowed: boolean; remaining: number; resetSeconds: number }> {
+  const now = Date.now();
+  const windowMs = 60_000;
+  const bucketId = Math.floor(now / windowMs);
+  const resetSeconds = Math.ceil(((bucketId + 1) * windowMs - now) / 1000);
+
   const upstashUrl = process.env.UPSTASH_REDIS_REST_URL;
   const upstashToken = process.env.UPSTASH_REDIS_REST_TOKEN;
 
   if (upstashUrl && upstashToken) {
-    const bucket = Math.floor(Date.now() / WINDOW_MS);
-    const key = `briefready:rl:${ip}:${bucket}`;
+    const key = `briefready:rl:${ip}:${bucketId}`;
     try {
       const res = await fetch(`${upstashUrl.replace(/\/$/, "")}/pipeline`, {
         method: "POST",
@@ -65,33 +68,37 @@ async function checkRateLimit(
         },
         body: JSON.stringify([
           ["INCR", key],
-          ["EXPIRE", key, 60, "NX"],
+          ["EXPIRE", key, "120", "NX"],
         ]),
       });
 
       if (res.ok) {
         const data = (await res.json()) as Array<{ result?: number }>;
-        const count = Number(data[0]?.result ?? 1);
+        const count = Number(data?.[0]?.result ?? 1);
         return {
           allowed: count <= limit,
           remaining: Math.max(0, limit - count),
-          resetSeconds: 60,
+          resetSeconds,
         };
       }
     } catch {
-      // Fall through to in-memory limiter if Upstash is temporarily unreachable.
+      // Fail open to in-memory fallback if Upstash is unreachable
     }
   }
 
-  const now = Date.now();
-  const existing = memoryBuckets.get(ip);
-  if (!existing || now >= existing.resetAt) {
-    memoryBuckets.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-    return { allowed: true, remaining: Math.max(0, limit - 1), resetSeconds: 60 };
+  const memKey = `${ip}:${bucketId}`;
+  const existing = memoryBuckets.get(memKey);
+  if (!existing || existing.resetAt <= now) {
+    memoryBuckets.set(memKey, { count: 1, resetAt: now + windowMs });
+    if (memoryBuckets.size > 1000) {
+      for (const [k, v] of memoryBuckets.entries()) {
+        if (v.resetAt <= now) memoryBuckets.delete(k);
+      }
+    }
+    return { allowed: true, remaining: limit - 1, resetSeconds };
   }
 
   existing.count += 1;
-  const resetSeconds = Math.max(1, Math.ceil((existing.resetAt - now) / 1000));
   return {
     allowed: existing.count <= limit,
     remaining: Math.max(0, limit - existing.count),
@@ -103,50 +110,44 @@ export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
   if (pathname.startsWith("/api/")) {
-    if (req.method === "POST" || req.method === "PUT" || req.method === "PATCH") {
-      const contentLength = Number(req.headers.get("content-length") ?? "0");
-      if (Number.isFinite(contentLength) && contentLength > MAX_API_BODY_BYTES) {
-        return applySecurityHeaders(
-          NextResponse.json(
-            {
-              error: {
-                code: "BAD_INPUT",
-                message: "Request body exceeds maximum allowed size",
-              },
+    const contentLength = Number(req.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLength) && contentLength > MAX_API_BODY_BYTES) {
+      return applySecurityHeaders(
+        NextResponse.json(
+          {
+            error: {
+              code: "BAD_INPUT",
+              message: "Request body exceeds size limit",
             },
-            { status: 413 }
-          )
-        );
-      }
+          },
+          { status: 413 }
+        )
+      );
     }
 
     const limit = getRateLimitPerMin();
     const ip = getClientIp(req);
-    const rate = await checkRateLimit(ip, limit);
+    const rl = await checkRateLimit(ip, limit);
 
-    if (!rate.allowed) {
+    if (!rl.allowed) {
       const res = NextResponse.json(
         {
           error: {
             code: "RATE_LIMITED",
-            message: "Too many requests. Please wait a moment and try again.",
+            message: "Too many requests. Please wait a minute and try again.",
           },
         },
-        {
-          status: 429,
-          headers: {
-            "Retry-After": String(rate.resetSeconds),
-            "X-RateLimit-Limit": String(limit),
-            "X-RateLimit-Remaining": "0",
-          },
-        }
+        { status: 429 }
       );
+      res.headers.set("Retry-After", String(rl.resetSeconds));
+      res.headers.set("X-RateLimit-Limit", String(limit));
+      res.headers.set("X-RateLimit-Remaining", "0");
       return applySecurityHeaders(res);
     }
 
     const res = NextResponse.next();
     res.headers.set("X-RateLimit-Limit", String(limit));
-    res.headers.set("X-RateLimit-Remaining", String(rate.remaining));
+    res.headers.set("X-RateLimit-Remaining", String(rl.remaining));
     return applySecurityHeaders(res);
   }
 

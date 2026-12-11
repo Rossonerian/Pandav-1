@@ -1,34 +1,23 @@
-import { NextResponse } from "next/server";
 import { getProvider } from "@/ai/provider";
-import { FollowupRequestSchema, FollowupResponseSchema } from "@/ai/schemas";
-import { apiError, handleRouteError, withTimeout } from "../_shared";
+import { parseAndRunAiRoute } from "@/ai/routeHelper";
+import {
+  FollowupRequestSchema,
+  FollowupResponseSchema,
+} from "@/ai/schemas";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("BAD_INPUT", "Invalid JSON body", 400);
-  }
-
-  const parsed = FollowupRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError("BAD_INPUT", "Invalid request payload", 400);
-  }
-
-  try {
-    const provider = getProvider();
-    const rawResult = await withTimeout(provider.followup(parsed.data));
-
-    const validated = FollowupResponseSchema.safeParse(rawResult);
-    if (!validated.success) {
-      return apiError("AI_INVALID", "Invalid AI response", 502);
+  return parseAndRunAiRoute(
+    req,
+    FollowupRequestSchema,
+    FollowupResponseSchema,
+    async (input) => {
+      if (input.question.type === "follow_up") {
+        return { followUp: null };
+      }
+      const provider = getProvider();
+      return provider.followup(input);
     }
-
-    return NextResponse.json(validated.data);
-  } catch (err) {
-    return handleRouteError(err);
-  }
+  );
 }

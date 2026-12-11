@@ -1,4 +1,4 @@
-// STUB(Divyansh Raj): placeholder until Divyansh Raj lands real impl
+// Frozen v1 wire types. Keep local decisions and diagnostics outside this contract.
 
 export type Status = "confirmed" | "unclear" | "missing" | "on_hold";
 export type Mode = "lock" | "flex" | "unset";

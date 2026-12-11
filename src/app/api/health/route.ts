@@ -1,17 +1,10 @@
-import { NextResponse } from "next/server";
+import pkg from "../../../../package.json";
+import { HealthResponseSchema } from "@/engine/api";
 
-export const dynamic = "force-dynamic";
-
-export async function GET() {
-  return NextResponse.json(
-    {
-      ok: true,
-      version: process.env.NEXT_PUBLIC_APP_VERSION ?? "0.1.0",
-    },
-    {
-      headers: {
-        "Cache-Control": "no-store",
-      },
-    }
+/** Report the running package version without caching health checks. */
+export function GET() {
+  return Response.json(
+    HealthResponseSchema.parse({ ok: true, version: pkg.version }),
+    { headers: { "Cache-Control": "no-store" } },
   );
 }

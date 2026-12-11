@@ -1,93 +1,74 @@
-import { NextResponse } from "next/server";
-import { getProvider } from "@/ai/provider";
-import { TeamSplitRequestSchema, TeamSplitResponseSchema } from "@/ai/schemas";
+import { AiInvalidError, getProvider } from "@/ai/provider";
+import { parseAndRunAiRoute } from "@/ai/routeHelper";
+import {
+  TeamSplitRequestSchema,
+  TeamSplitResponseSchema,
+  type TeamSplitResponse,
+} from "@/ai/schemas";
 import type { Point, Task, TeamMember } from "@/engine/types";
-import { apiError, handleRouteError, withTimeout } from "../_shared";
 
 export const dynamic = "force-dynamic";
 
-const DEFAULT_TASK_HOURS = 4;
-
-function validateTasks(
+// The request contains a subset. The engine rechecks the full graph on receipt.
+function checkReturnedLinks(
   tasks: Task[],
   points: Point[],
   team: TeamMember[]
 ): Task[] {
   const pointById = new Map(points.map((p) => [p.id, p]));
   const memberById = new Map(team.map((m) => [m.id, m]));
-  const remainingHours = new Map(team.map((m) => [m.id, m.hoursPerWeek]));
 
-  const verified: Task[] = [];
-
+  const validated: Task[] = [];
+  const seen = new Set<string>();
   for (const task of tasks) {
-    const validPointIds = task.pointIds.filter((id) => pointById.has(id));
-    if (validPointIds.length === 0) continue;
+    const validPointIds = task.pointIds;
+    if (seen.has(task.id) || !validPointIds.length || new Set(validPointIds).size !== validPointIds.length ||
+        validPointIds.some(id => !pointById.has(id) || pointById.get(id)?.kind === "out_of_scope") ||
+        (task.ownerId !== null && !memberById.has(task.ownerId))) {
+      throw new AiInvalidError();
+    }
+    seen.add(task.id);
 
-    const hasUnconfirmed = validPointIds.some(
+    const hasUnclearPoint = validPointIds.some(
       (id) => pointById.get(id)?.status !== "confirmed"
     );
 
-    let ownerId =
+    const validOwnerId =
       task.ownerId && memberById.has(task.ownerId) ? task.ownerId : null;
-    let onHold = task.onHold || hasUnconfirmed || ownerId === null;
-    let reason = task.reason;
+    const owner = validOwnerId ? memberById.get(validOwnerId) : undefined;
+    const zeroCapacity = owner ? owner.hoursPerWeek <= 0 : false;
 
-    if (hasUnconfirmed) {
-      onHold = true;
-      reason = reason || "Blocked on unconfirmed requirement.";
-    } else if (ownerId) {
-      const avail = remainingHours.get(ownerId) ?? 0;
-      if (avail < DEFAULT_TASK_HOURS) {
-        ownerId = null;
-        onHold = true;
-        reason = "Assigned member has reached weekly hour capacity.";
-      } else {
-        remainingHours.set(ownerId, avail - DEFAULT_TASK_HOURS);
-      }
+    const onHold = task.onHold || hasUnclearPoint || zeroCapacity;
+    let reason = task.reason;
+    if (hasUnclearPoint && !task.onHold) {
+      reason = "On hold because one or more linked points are not confirmed";
+    } else if (zeroCapacity) {
+      reason = "No weekly hours available";
     }
 
-    verified.push({
+    validated.push({
       ...task,
       pointIds: validPointIds,
-      ownerId,
+      ownerId: validOwnerId,
       onHold,
       reason,
     });
   }
 
-  return verified;
+  return validated;
 }
 
+/** Keep invalid associations out of proposed team work. */
 export async function POST(req: Request) {
-  let body: unknown;
-  try {
-    body = await req.json();
-  } catch {
-    return apiError("BAD_INPUT", "Invalid JSON body", 400);
-  }
-
-  const parsed = TeamSplitRequestSchema.safeParse(body);
-  if (!parsed.success) {
-    return apiError("BAD_INPUT", "Invalid request payload", 400);
-  }
-
-  try {
-    const provider = getProvider();
-    const rawResult = await withTimeout(provider.teamSplit(parsed.data));
-
-    const validated = TeamSplitResponseSchema.safeParse(rawResult);
-    if (!validated.success) {
-      return apiError("AI_INVALID", "Invalid AI response", 502);
+  return parseAndRunAiRoute(
+    req,
+    TeamSplitRequestSchema,
+    TeamSplitResponseSchema,
+    async (input): Promise<TeamSplitResponse> => {
+      const provider = getProvider();
+      const raw = await provider.teamSplit(input);
+      const tasks = checkReturnedLinks(raw.tasks, input.points, input.team);
+      return { tasks };
     }
-
-    const tasks = validateTasks(
-      validated.data.tasks,
-      parsed.data.points,
-      parsed.data.team
-    );
-
-    return NextResponse.json({ tasks });
-  } catch (err) {
-    return handleRouteError(err);
-  }
+  );
 }

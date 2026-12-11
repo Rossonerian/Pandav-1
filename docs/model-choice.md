@@ -1,28 +1,26 @@
 # Model Choice & Benchmark
 
-## Selection Criteria (SoT §4, §9, §14)
-1. **Recall of labelled points:** ≥ 80% across Maithili's 10 labelled fixtures (`fixtures/requests/*.txt` + `fixtures/labels/*.json`).
-2. **Schema failure rate:** < 2% after the 1 automatic Zod validation retry.
-3. **Quote fidelity:** 0 confirmed points without an exact substring quote verified by `verifyQuote()` (enforced server-side in `POST /api/extract`).
-4. **Latency & cost:** p95 well below the 30 s route timeout (`AI_TIMEOUT_MS`), low cost per extraction.
+## Evaluation Criteria (`SOURCE_OF_TRUTH.md` §14 & Arnav Plan Task 7)
+- **Labelled point recall:** >= 80%
+- **Schema failure rate (after 1 retry):** < 2%
+- **Unverified confirmed quotes:** 0% (enforced deterministically by `/api/extract` via `src/engine/verify.ts`)
+- **Latency:** < 30s hard timeout per call (`AI_TIMEOUT_MS=30000`)
 
-## Running the Benchmark
+## Benchmark Script
+Run against Maithili's labelled fixtures using:
 ```bash
-# Offline baseline with mock provider
-AI_PROVIDER=mock npx tsx scripts/benchmark.ts
-
-# Real provider comparison (once private AI_API_KEY is configured)
-AI_PROVIDER=openai AI_API_KEY=... BENCHMARK_MODELS=gpt-4o-mini,gpt-4o npx tsx scripts/benchmark.ts
+pnpm exec tsx scripts/benchmark.ts
 ```
+Without `AI_API_KEY`, the benchmark runs against `AI_PROVIDER=mock` (`fixtures/requests/` + `fixtures/mockBriefs/`).
 
 ## Candidate Models
-| Model | Requests | Recall | Invalid Quote % | Schema Failure % | p50 (ms) | p95 (ms) | Est. Cost / Req | Status |
-|---|---:|---:|---:|---:|---:|---:|---:|---|
-| `mock` (fixture + deterministic fallback) | 1+ | To be confirmed (awaiting `fixtures/labels/*.json`) | 0.0% | 0.0% | < 10 | < 10 | $0.00000 | Active default (`AI_PROVIDER=mock`) |
-| `gpt-4o-mini` | — | To be confirmed | To be confirmed | To be confirmed | — | — | ~$0.0005 | Pending private API key + 10 fixtures |
-| `gemini-2.5-flash` | — | To be confirmed | To be confirmed | To be confirmed | — | — | ~$0.0005 | Pending private API key + 10 fixtures |
-| `claude-3-5-haiku-latest` | — | To be confirmed | To be confirmed | To be confirmed | — | — | ~$0.0028 | Pending private API key + 10 fixtures |
+| Provider | Model | Est. Cost / Req | Status |
+|---|---|---|---|
+| `mock` | `mock-fixture-v1` | \$0.000000 | Active for CI, UI dev, and offline tests |
+| `openai` | `gpt-4o-mini` | ~\$0.000660 | To be benchmarked with live key |
+| `anthropic` | `claude-3-5-haiku-latest` | ~\$0.004160 | To be benchmarked with live key |
+| `gemini` | `gemini-2.5-flash` | ~\$0.000660 | To be benchmarked with live key |
 
-## Decision
-- **Current environment default:** `AI_PROVIDER=mock` (offline deterministic fixture + fallback).
-- **Production target:** Run `scripts/benchmark.ts` once Maithili's 10 labelled fixtures and private `AI_API_KEY` are delivered, then finalize the model choice with Hardhik.
+## Current Decision
+- **Local / CI / Preview default:** `AI_PROVIDER=mock`
+- **Production / Staging choice:** To be confirmed after running `scripts/benchmark.ts` on Maithili's 10 labelled fixtures with live API keys and signing off with Hardhik.

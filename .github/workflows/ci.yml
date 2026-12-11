@@ -1,77 +1,71 @@
 name: CI
 
 on:
+  pull_request:
   push:
     branches: [main, staging]
-  pull_request:
-    branches: [main, staging]
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
   checks:
-    name: Typecheck, Lint, Test & Build
     runs-on: ubuntu-latest
     env:
       AI_PROVIDER: mock
-      NEXT_PUBLIC_APP_ENV: preview
+      NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Setup pnpm
-        uses: pnpm/action-setup@v4
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
         with:
-          version: 10.6.5
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
+          node-version: "22"
           cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Typecheck
-        run: pnpm typecheck
-
-      - name: Lint
-        run: pnpm lint
-
-      - name: Unit & Contract Tests
-        run: pnpm test
-
-      - name: Build
-        run: pnpm build
-
-      - name: Smoke Check (/api/health)
-        run: |
-          pnpm start -p 3000 &
-          SERVER_PID=$!
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:3000/api/health | grep -q '"ok":true'; then
-              echo "Health check passed"
-              kill $SERVER_PID || true
-              exit 0
-            fi
-            sleep 1
-          done
-          kill $SERVER_PID || true
-          exit 1
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm lint
+      - name: Unit tests
+        run: pnpm exec vitest run tests/unit
+      - name: Contract tests
+        run: pnpm exec vitest run tests/contract
+      - run: pnpm build
 
   secret-scan:
-    name: Secret Scan
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Gitleaks
-        uses: gitleaks/gitleaks-action@v2
+      - uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  preview-smoke-and-lighthouse:
+    needs: checks
+    if: github.event_name == 'pull_request' && vars.ENABLE_PREVIEW_CHECKS == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Playwright smoke on preview URL
+        if: env.PREVIEW_URL != ''
+        env:
+          PREVIEW_URL: ${{ vars.PREVIEW_URL }}
+        run: pnpm exec playwright test tests/e2e
+      - name: Lighthouse CI budgets (§14)
+        if: env.PREVIEW_URL != ''
+        env:
+          PREVIEW_URL: ${{ vars.PREVIEW_URL }}
+        run: |
+          npx @lhci/cli@0.14.x autorun \
+            --collect.url="$PREVIEW_URL/intake" \
+            --collect.url="$PREVIEW_URL/review" \
+            --collect.url="$PREVIEW_URL/interview" \
+            --assert.assertions.categories:performance="['error', {'minScore': 0.9}]" \
+            --assert.assertions.categories:accessibility="['error', {'minScore': 0.95}]" \
+            --assert.assertions.categories:best-practices="['error', {'minScore': 0.95}]"
