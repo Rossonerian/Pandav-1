@@ -11,6 +11,8 @@ const buttonVariants = cva(
           "glass text-foreground ring-1 ring-foreground/10 hover:bg-glass-highlight aria-expanded:bg-glass-highlight",
         default:
           "border-2 border-foreground bg-primary text-primary-foreground hover:bg-primary/90",
+        primary:
+          "border-2 border-foreground bg-primary text-primary-foreground hover:bg-primary/90",
         outline:
           "border-2 border-foreground bg-card text-foreground hover:bg-secondary aria-expanded:bg-secondary aria-expanded:text-foreground",
         secondary:
@@ -18,6 +20,8 @@ const buttonVariants = cva(
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
         destructive:
+          "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
+        danger:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-foreground underline decoration-primary decoration-2 underline-offset-4 hover:decoration-foreground",
       },

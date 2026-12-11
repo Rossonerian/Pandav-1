@@ -1,17 +1,34 @@
 // STUB(Divyansh Raj): placeholder until Divyansh Raj lands real impl
 import { computeClarity } from "./clarity";
 import { buildClientQuestions } from "./clientQuestions";
-import type { Brief, Mode, Point, Question, Status } from "./types";
+import type { Brief, Mode, Point, Question, Status, Task, TeamMember } from "./types";
 import { normalise, verifyQuote } from "./verify";
 
 export type Action =
   | { type: "LOAD"; brief: Brief }
   | { type: "RESET"; brief: Brief }
+  | {
+      type: "LOAD_EXTRACTION";
+      request: string;
+      intake: Brief["intake"];
+      points: Point[];
+    }
   | { type: "ADD_QUESTION"; question: Question }
   | { type: "ANSWER_QUESTION"; questionId: string; answer: string; at: string }
   | { type: "ASK_CLIENT"; questionId: string }
   | { type: "EDIT_POINT"; pointId: string; text: string }
-  | { type: "SET_STATUS"; pointId: string; status: Status };
+  | {
+      type: "UPDATE_POINT";
+      pointId: string;
+      patch: Partial<Pick<Point, "text" | "kind" | "priority" | "mode">>;
+    }
+  | { type: "SET_STATUS"; pointId: string; status: Status }
+  | { type: "READBACK_CORRECTION"; pointId: string; text: string }
+  | { type: "CLEAR_READBACK_CORRECTION"; pointId: string }
+  | { type: "APPROVE_READBACK" }
+  | { type: "SET_TEAM"; team: TeamMember[] }
+  | { type: "SET_TASKS"; tasks: Task[] }
+  | { type: "REASSIGN_TASK"; taskId: string; ownerId: string | null };
 
 export type ChangeSummary = {
   pointId: string;
@@ -63,6 +80,19 @@ export function reducer(state: Brief, action: Action): Brief {
     case "LOAD":
     case "RESET": {
       return withClarityAndTime(action.brief);
+    }
+
+    case "LOAD_EXTRACTION": {
+      return withClarityAndTime({
+        ...state,
+        request: action.request,
+        intake: action.intake,
+        points: action.points,
+        questions: [],
+        clientQuestions: [],
+        tasks: [],
+        readback: { status: "draft", corrections: [] },
+      });
     }
 
     case "ADD_QUESTION": {
@@ -197,6 +227,28 @@ export function reducer(state: Brief, action: Action): Brief {
       });
     }
 
+    case "UPDATE_POINT": {
+      const { text, kind, priority, mode } = action.patch;
+      const didEditContent =
+        text !== undefined || kind !== undefined || priority !== undefined;
+      const updatedPoints = state.points.map((p) =>
+        p.id === action.pointId
+          ? {
+              ...p,
+              ...(text !== undefined ? { text } : {}),
+              ...(kind !== undefined ? { kind } : {}),
+              ...(priority !== undefined ? { priority } : {}),
+              ...(mode !== undefined ? { mode } : {}),
+              editedByUser: p.editedByUser || didEditContent,
+            }
+          : p
+      );
+      return withClarityAndTime({
+        ...state,
+        points: updatedPoints,
+      });
+    }
+
     case "SET_STATUS": {
       const updatedPoints = state.points.map((p) => {
         if (p.id !== action.pointId) return p;
@@ -210,6 +262,70 @@ export function reducer(state: Brief, action: Action): Brief {
       return withClarityAndTime({
         ...state,
         points: updatedPoints,
+      });
+    }
+
+    case "READBACK_CORRECTION": {
+      const trimmed = action.text.trim();
+      const rest = state.readback.corrections.filter(
+        (c) => c.pointId !== action.pointId
+      );
+      const corrections = trimmed
+        ? [...rest, { pointId: action.pointId, text: trimmed }]
+        : rest;
+      return withClarityAndTime({
+        ...state,
+        readback: {
+          status: corrections.length > 0 ? "sent" : state.readback.status,
+          corrections,
+        },
+      });
+    }
+
+    case "CLEAR_READBACK_CORRECTION": {
+      const corrections = state.readback.corrections.filter(
+        (c) => c.pointId !== action.pointId
+      );
+      return withClarityAndTime({
+        ...state,
+        readback: {
+          ...state.readback,
+          corrections,
+        },
+      });
+    }
+
+    case "APPROVE_READBACK": {
+      return withClarityAndTime({
+        ...state,
+        readback: {
+          ...state.readback,
+          status: "approved",
+        },
+      });
+    }
+
+    case "SET_TEAM": {
+      return withClarityAndTime({
+        ...state,
+        team: action.team,
+      });
+    }
+
+    case "SET_TASKS": {
+      return withClarityAndTime({
+        ...state,
+        tasks: action.tasks,
+      });
+    }
+
+    case "REASSIGN_TASK": {
+      const updatedTasks = state.tasks.map((t) =>
+        t.id === action.taskId ? { ...t, ownerId: action.ownerId } : t
+      );
+      return withClarityAndTime({
+        ...state,
+        tasks: updatedTasks,
       });
     }
   }
