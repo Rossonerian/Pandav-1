@@ -97,6 +97,19 @@ describe("P0 feedback & error components", () => {
 });
 
 describe("ReviewPage", () => {
+  it("lets a reviewer confirm an interpretation only when the declared receipt verifies", async () => {
+    const pending: Brief = { ...sample, points: sample.points.map(p =>
+      p.id === "P1" || p.id === "P2" ? {
+        ...p, status: "unclear", evidence: p.id === "P1" ? p.evidence : { source: "request", quote: "Missing phrase" },
+      } : p) };
+    render(wrap(<ReviewPage />, pending));
+    const confirm = await screen.findByRole("button", { name: "Confirm P1 from quote" });
+    expect(screen.queryByRole("button", { name: "Confirm P2 from quote" })).toBeNull();
+    fireEvent.click(confirm);
+    expect(screen.queryByRole("button", { name: "Confirm P1 from quote" })).toBeNull();
+    expect(screen.getByRole("heading", { name: "Confirmed (2)" })).toBeTruthy();
+  });
+
   it("supports inline editing of point text and passes axe checks", async () => {
     const { container } = render(wrap(<ReviewPage />));
     const editBtn = await screen.findByRole("button", { name: "Edit P1" });
@@ -119,7 +132,8 @@ describe("ReadbackPage", () => {
   it("gates Approve until every line is checked and records corrections", async () => {
     const twoPointsBrief: Brief = {
       ...sample,
-      points: sample.points.slice(0, 2),
+      // The two-point review fixture has no edges to omitted bakery points.
+      points: sample.points.slice(0, 2).map(point => ({ ...point, blocks: [] })),
     };
     const { container } = render(wrap(<ReadbackPage />, twoPointsBrief));
 

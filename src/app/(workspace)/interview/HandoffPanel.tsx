@@ -7,7 +7,7 @@ import {
   briefToMarkdown,
   clientQuestionsToText,
   contextToMarkdown,
-  planPromptToMarkdown,
+  preparePlanPrompt,
 } from "@/engine";
 import { useBrief } from "@/engine/store/BriefProvider";
 import { GlassButton } from "@/components/glass/GlassButton";
@@ -26,6 +26,7 @@ type ExportSpec = {
   filename: string;
   mimeType: string;
   content: string;
+  blocked?: boolean;
 };
 
 function triggerDownload(filename: string, content: string, mimeType: string) {
@@ -43,36 +44,37 @@ function triggerDownload(filename: string, content: string, mimeType: string) {
 export function HandoffPanel() {
   const { brief } = useBrief();
   const { show } = useToast();
-  const [downloadingAll, setDownloadingAll] = useState(false);
   const [activeTab, setActiveTab] = useState("brief-md");
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const prompt = preparePlanPrompt(brief);
   const exportsList: ExportSpec[] = [
     {
       id: "brief-md",
       label: "Brief",
-      filename: "brief.md",
+      filename: "BRIEF.md",
       mimeType: "text/markdown;charset=utf-8",
       content: briefToMarkdown(brief),
     },
     {
       id: "context-md",
       label: "Context",
-      filename: "context.md",
+      filename: "CONTEXT.md",
       mimeType: "text/markdown;charset=utf-8",
       content: contextToMarkdown(brief),
     },
     {
       id: "plan-prompt-md",
       label: "Plan prompt",
-      filename: "plan-prompt.md",
+      filename: "PLAN_PROMPT.md",
       mimeType: "text/markdown;charset=utf-8",
-      content: planPromptToMarkdown(brief),
+      content: prompt.content,
+      blocked: !prompt.allowed,
     },
     {
       id: "client-questions-txt",
       label: "Client questions",
-      filename: "client-questions.txt",
+      filename: "CLIENT_QUESTIONS.txt",
       mimeType: "text/plain;charset=utf-8",
       content: clientQuestionsToText(brief),
     },
@@ -103,21 +105,12 @@ export function HandoffPanel() {
     show(`Downloaded ${item.filename}`);
   };
 
-  const handleDownloadAll = async () => {
-    if (downloadingAll) return;
-    setDownloadingAll(true);
-    try {
-      for (let i = 0; i < exportsList.length; i += 1) {
-        const item = exportsList[i];
-        triggerDownload(item.filename, item.content, item.mimeType);
-        if (i < exportsList.length - 1) {
-          await new Promise((resolve) => setTimeout(resolve, 200));
-        }
-      }
-      show(`Started ${exportsList.length} downloads`);
-    } finally {
-      setDownloadingAll(false);
+  const handleDownloadAll = () => {
+    const shareable = exportsList.filter(item => !item.blocked && item.id !== "brief-json");
+    for (const item of shareable) {
+      triggerDownload(item.filename, item.content, item.mimeType);
     }
+    show(`Started ${shareable.length} downloads`);
   };
 
   return (
@@ -132,10 +125,9 @@ export function HandoffPanel() {
           </h2>
           <GlassButton
             variant="glass"
-            disabled={downloadingAll}
-            onClick={() => void handleDownloadAll()}
+            onClick={handleDownloadAll}
           >
-            {downloadingAll ? "Downloading…" : "Download all"}
+            Download shareable files
           </GlassButton>
         </div>
 
@@ -154,10 +146,12 @@ export function HandoffPanel() {
             const copied = copiedId === item.id;
             return (
               <TabsContent key={item.id} value={item.id} className="pt-4">
+                {isJson && <p>Private backup with the original request and answers. Keep this file separate.</p>}
                 <div className="relative">
                   <div className="absolute top-2 right-2 z-10 flex gap-2">
                     <GlassButton
                       variant="glass"
+                      disabled={item.blocked}
                       onClick={() => void handleCopy(item)}
                     >
                       {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -165,6 +159,7 @@ export function HandoffPanel() {
                     </GlassButton>
                     <GlassButton
                       variant="square"
+                      disabled={item.blocked}
                       aria-label={`Download ${item.filename}`}
                       onClick={() => handleDownload(item)}
                     >

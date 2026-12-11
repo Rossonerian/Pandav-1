@@ -3,6 +3,7 @@
 import { useCallback, useState, type FormEvent } from "react";
 import { ArrowUpLeft, Check, Pencil, X } from "lucide-react";
 import { useBrief } from "@/engine/store/BriefProvider";
+import { verifyPoints } from "@/engine/verify";
 import type { Kind, Mode, Point, Priority, Status } from "@/engine/types";
 import { ClarityBar } from "@/components/feedback/ClarityBar";
 import { ModeSegmentedControl } from "@/components/feedback/ModeTag";
@@ -91,6 +92,11 @@ export default function ReviewPage() {
   ).length;
 
   const visible = brief.points.filter((p) => filter === "all" || p.status === filter);
+  const candidates = brief.points.filter(p => p.status === "unclear" && p.evidence?.source === "request" &&
+    !brief.readback.corrections.some(c => c.pointId === p.id));
+  const reviewable = new Set(verifyPoints(
+    candidates.map(p => ({ ...p, status: "confirmed" })), brief.request, brief.questions,
+  ).filter(p => p.status === "confirmed").map(p => p.id));
   const groups = GROUP_ORDER.map((status) => ({
     status,
     points: visible.filter((p) => p.status === status),
@@ -188,6 +194,9 @@ export default function ReviewPage() {
                       key={point.id}
                       point={point}
                       focused={focusPointId === point.id}
+                      onConfirm={reviewable.has(point.id) ? () =>
+                        dispatch({ type: "SET_STATUS", pointId: point.id, status: "confirmed", base: brief })
+                        : undefined}
                       onFocusHighlight={() => scrollToHighlight(point.id)}
                       onUpdate={(patch) =>
                         dispatch({ type: "UPDATE_POINT", pointId: point.id, patch })
@@ -220,12 +229,14 @@ export default function ReviewPage() {
 
 function PointRow({
   point,
+  onConfirm,
   focused,
   onFocusHighlight,
   onUpdate,
   onModeChange,
 }: {
   point: Point;
+  onConfirm?: () => void;
   focused: boolean;
   onFocusHighlight: () => void;
   onUpdate: (patch: { text: string; kind: Kind; priority: Priority }) => void;
@@ -382,6 +393,11 @@ function PointRow({
         </div>
       )}
 
+      {onConfirm && !editing && (
+        <Button type="button" variant="outline" onClick={onConfirm} aria-label={`Confirm ${point.id} from quote`}>
+          <Check aria-hidden="true" className="size-4" /> Confirm from quote
+        </Button>
+      )}
       <div className="pt-1">
         <ModeSegmentedControl
           value={point.mode}
