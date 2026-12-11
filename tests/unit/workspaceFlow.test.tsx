@@ -73,26 +73,33 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("intake", () => {
-  it("shows the empty form and gates Analyse on length", async () => {
+  it("shows the empty form and gates Review request on length", async () => {
     render(wrap(<IntakePage />));
     const box = await screen.findByLabelText(/Paste the client/);
-    const analyse = screen.getByRole("button", { name: "Analyse request" }) as HTMLButtonElement;
-    expect(analyse.disabled).toBe(true);
+    const submit = screen.getByRole("button", { name: "Review request" }) as HTMLButtonElement;
+    expect(submit.disabled).toBe(true);
     fireEvent.change(box, { target: { value: "Short" } });
     expect(screen.getByText(/at least 20 characters/)).toBeTruthy();
     fireEvent.change(box, { target: { value: "I need a website for my bakery with ordering." } });
-    expect(analyse.disabled).toBe(false);
+    expect(submit.disabled).toBe(false);
     expect(screen.getByLabelText("Who")).toBeTruthy();
     expect(screen.getByLabelText("By when")).toBeTruthy();
   });
 
-  it("Analyse saves the request and shows the honest not-connected note", async () => {
+  it("Review request calls /api/extract, loads extraction, and navigates to /review", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ points: sample.points, vagueWords: [] }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
     render(wrap(<IntakePage />));
     const box = await screen.findByLabelText(/Paste the client/);
     fireEvent.change(box, { target: { value: "I need a website for my bakery with ordering." } });
-    fireEvent.click(screen.getByRole("button", { name: "Analyse request" }));
-    await waitFor(() => expect(screen.getByText(/Automatic analysis isn't connected yet/)).toBeTruthy());
-    expect(screen.getByRole("link", { name: "Review requirements" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Review request" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledWith("/api/extract", expect.anything()));
+    await waitFor(() => expect(nav.push).toHaveBeenCalledWith("/review"));
+    vi.unstubAllGlobals();
   });
 
   it("sample path loads the sample brief and goes to review", async () => {

@@ -1,0 +1,191 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import axe from "axe-core";
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import bakery from "../../fixtures/mockBriefs/bakery.json";
+import { BriefProvider } from "@/engine/store/BriefProvider";
+import type { Brief } from "@/engine/types";
+import { ToastProvider } from "@/components/ui/Toast";
+import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { ErrorState } from "@/components/ui/error-state";
+import { ModeSegmentedControl } from "@/components/feedback/ModeTag";
+import { Quote } from "@/components/feedback/Quote";
+import { StatusChip } from "@/components/feedback/StatusChip";
+import ReviewPage from "@/app/(workspace)/review/page";
+import ReadbackPage from "@/app/readback/page";
+import TeamPage from "@/app/team/page";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+  usePathname: () => "/review",
+}));
+
+vi.mock("@/components/glass/GlassButton", () => ({
+  GlassButton: ({
+    children,
+    onClick,
+    href,
+    disabled,
+    type,
+    "aria-label": ariaLabel,
+  }: {
+    children?: ReactNode;
+    onClick?: () => void;
+    href?: string;
+    disabled?: boolean;
+    type?: "button" | "submit";
+    "aria-label"?: string;
+  }) =>
+    href ? (
+      <a href={href}>{children}</a>
+    ) : (
+      <button type={type ?? "button"} onClick={onClick} disabled={disabled} aria-label={ariaLabel}>
+        {children}
+      </button>
+    ),
+}));
+
+const sample = bakery as unknown as Brief;
+
+function wrap(children: ReactNode, initialBrief: Brief = sample) {
+  return (
+    <ThemeProvider>
+      <ToastProvider>
+        <BriefProvider initialBrief={initialBrief}>{children}</BriefProvider>
+      </ToastProvider>
+    </ThemeProvider>
+  );
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  Element.prototype.scrollIntoView = vi.fn();
+  window.matchMedia ??= ((q: string) =>
+    ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} }) as unknown as MediaQueryList);
+  Object.defineProperty(navigator, "clipboard", {
+    configurable: true,
+    value: { writeText: vi.fn().mockResolvedValue(undefined) },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe("P0 feedback & error components", () => {
+  it("renders tbc StatusChip, Quote in mono, ModeSegmentedControl, and ErrorState retry", () => {
+    const onRetry = vi.fn();
+    const onMode = vi.fn();
+    render(
+      <div>
+        <StatusChip status="tbc" />
+        <Quote source="request" quote="online ordering" />
+        <ModeSegmentedControl value="lock" onChange={onMode} label="Mode" />
+        <ErrorState code="RATE_LIMITED" onRetry={onRetry} />
+      </div>
+    );
+    expect(screen.getByText("To be confirmed")).toBeTruthy();
+    expect(screen.getByText(/online ordering/).className).toContain("font-mono");
+    fireEvent.click(screen.getByRole("button", { name: "Flex" }));
+    expect(onMode).toHaveBeenCalledWith("flex");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(onRetry).toHaveBeenCalled();
+  });
+});
+
+describe("ReviewPage", () => {
+  it("supports inline editing of point text and passes axe checks", async () => {
+    const { container } = render(wrap(<ReviewPage />));
+    const editBtn = await screen.findByRole("button", { name: "Edit P1" });
+    fireEvent.click(editBtn);
+
+    const input = screen.getByLabelText("Requirement (P1)") as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "Updated P1 requirement" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    expect(screen.getByText("Updated P1 requirement")).toBeTruthy();
+    const results = await axe.run(container);
+    const seriousOrCritical = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical"
+    );
+    expect(seriousOrCritical).toHaveLength(0);
+  });
+});
+
+describe("ReadbackPage", () => {
+  it("gates Approve until every line is checked and records corrections", async () => {
+    const twoPointsBrief: Brief = {
+      ...sample,
+      points: sample.points.slice(0, 2),
+    };
+    const { container } = render(wrap(<ReadbackPage />, twoPointsBrief));
+
+    const approve = (await screen.findByRole("button", {
+      name: /Approve brief/,
+    })) as HTMLButtonElement;
+    expect(approve.disabled).toBe(true);
+
+    const looksRightButtons = screen.getAllByRole("button", { name: "Looks right" });
+    fireEvent.click(looksRightButtons[0]);
+    expect(approve.disabled).toBe(true);
+
+    // Flag a fix on second point
+    const fixButtons = screen.getAllByRole("button", { name: "Fix this" });
+    fireEvent.click(fixButtons[1]);
+    const fixInput = screen.getByLabelText(/What should change for/);
+    fireEvent.change(fixInput, { target: { value: "Need clearer delivery window" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save fix" }));
+    expect(screen.getByRole("button", { name: "Send fixes back" })).toBeTruthy();
+    expect(approve.disabled).toBe(true);
+
+    // Mark second point as Looks right -> enables Approve
+    fireEvent.click(screen.getAllByRole("button", { name: "Looks right" })[1]);
+    expect(approve.disabled).toBe(false);
+
+    const results = await axe.run(container);
+    const seriousOrCritical = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical"
+    );
+    expect(seriousOrCritical).toHaveLength(0);
+  });
+});
+
+describe("TeamPage", () => {
+  it("adds members, splits work via /api/team-split, and displays on-hold tasks", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        tasks: [
+          {
+            id: "T1",
+            title: "Build homepage",
+            pointIds: ["P1"],
+            ownerId: null,
+            onHold: true,
+            reason: "Waiting on brand assets",
+          },
+        ],
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    const { container } = render(wrap(<TeamPage />));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Maya" } });
+    fireEvent.change(screen.getByLabelText("Skills"), { target: { value: "Frontend" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add member" }));
+    expect(screen.getByText("Maya")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Split work" }));
+    await waitFor(() => expect(screen.getByText("Build homepage")).toBeTruthy());
+    expect(screen.getByText(/Waiting on brand assets/)).toBeTruthy();
+
+    const results = await axe.run(container);
+    const seriousOrCritical = results.violations.filter(
+      (v) => v.impact === "serious" || v.impact === "critical"
+    );
+    expect(seriousOrCritical).toHaveLength(0);
+  });
+});

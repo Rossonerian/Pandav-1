@@ -1,8 +1,9 @@
-// STUB(Divyansh Rai): placeholder until Divyansh Rai lands real impl
 import { useState, type ComponentType } from "react";
-import { Check, CircleDashed, CircleHelp, Pause, type LucideProps } from "lucide-react";
+import { Check, CircleDashed, CircleHelp, HelpCircle, Pause, type LucideProps } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import type { Status } from "@/engine/types";
+
+export type ChipStatus = Status | "tbc";
 
 export const STATUS_LABEL: Record<Status, string> = {
   confirmed: "Confirmed",
@@ -11,25 +12,32 @@ export const STATUS_LABEL: Record<Status, string> = {
   on_hold: "On hold",
 };
 
-const STATUS_CLASS: Record<Status, string> = {
+export const CHIP_STATUS_LABEL: Record<ChipStatus, string> = {
+  ...STATUS_LABEL,
+  tbc: "To be confirmed",
+};
+
+const STATUS_CLASS: Record<ChipStatus, string> = {
   confirmed: "bg-confirmed-bg text-confirmed-fg border-confirmed-fg",
   unclear: "bg-unclear-bg text-unclear-fg border-unclear-fg",
   missing: "bg-missing-bg text-missing-fg border-missing-fg",
   on_hold: "bg-card text-muted-foreground border-muted-foreground",
+  tbc: "bg-secondary text-muted-foreground border-border",
 };
 
-const STATUS_ICON: Record<Status, ComponentType<LucideProps>> = {
+const STATUS_ICON: Record<ChipStatus, ComponentType<LucideProps>> = {
   confirmed: Check,
   unclear: CircleHelp,
   missing: CircleDashed,
   on_hold: Pause,
+  tbc: HelpCircle,
 };
 
 export function StatusChip({
   status,
   pulseKey,
 }: {
-  status: Status;
+  status: ChipStatus;
   pulseKey?: string | number;
 }) {
   const [prevKey, setPrevKey] = useState(pulseKey);
@@ -52,7 +60,7 @@ export function StatusChip({
       }`}
     >
       <Icon aria-hidden="true" className="size-3.5" />
-      {STATUS_LABEL[status]}
+      {CHIP_STATUS_LABEL[status]}
     </Badge>
   );
 }

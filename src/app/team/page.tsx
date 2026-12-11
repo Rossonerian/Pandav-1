@@ -1,21 +1,469 @@
-// STUB(Divyansh Rai): placeholder until Divyansh Rai lands real impl
-import { Users } from "lucide-react";
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Plus, Split, Trash2, UserPlus } from "lucide-react";
+import { useBrief } from "@/engine/store/BriefProvider";
+import type { Task, TeamMember } from "@/engine/types";
+import { StatusChip } from "@/components/feedback/StatusChip";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Chip } from "@/components/ui/chip";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorState, type ApiErrorCode } from "@/components/ui/error-state";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/components/ui/Toast";
 import { GlassButton } from "@/components/glass/GlassButton";
 
 export default function TeamPage() {
+  const { brief, dispatch, hydrated } = useBrief();
+  const { show } = useToast();
+
+  const [name, setName] = useState("");
+  const [skillInput, setSkillInput] = useState("");
+  const [skills, setSkills] = useState<string[]>([]);
+  const [hoursPerWeek, setHoursPerWeek] = useState("20");
+
+  const [splitting, setSplitting] = useState(false);
+  const [splitError, setSplitError] = useState<{ code: ApiErrorCode; message?: string } | null>(
+    null
+  );
+  const [draggedTaskId, setDraggedTaskId] = useState<string | null>(null);
+
+  if (!hydrated) {
+    return (
+      <section className="mx-auto max-w-6xl space-y-6 px-4 py-8" aria-busy="true">
+        <span className="sr-only" role="status">
+          Loading team planner
+        </span>
+        <Skeleton aria-hidden="true" className="h-14 w-64" />
+        <Skeleton aria-hidden="true" className="h-44 w-full" />
+      </section>
+    );
+  }
+
+  const confirmedPoints = brief.points.filter((p) => p.status === "confirmed");
+
+  const addSkill = () => {
+    const cleaned = skillInput.trim();
+    if (!cleaned || skills.includes(cleaned)) return;
+    setSkills((prev) => [...prev, cleaned]);
+    setSkillInput("");
+  };
+
+  const handleAddMember = (event: FormEvent) => {
+    event.preventDefault();
+    const trimmedName = name.trim();
+    const hours = Number(hoursPerWeek);
+    if (!trimmedName || !Number.isFinite(hours) || hours < 0) return;
+
+    const pendingSkill = skillInput.trim();
+    const finalSkills =
+      pendingSkill && !skills.includes(pendingSkill) ? [...skills, pendingSkill] : skills;
+
+    const newMember: TeamMember = {
+      id: `M${Date.now().toString(36)}`,
+      name: trimmedName,
+      skills: finalSkills,
+      hoursPerWeek: hours,
+    };
+
+    dispatch({ type: "SET_TEAM", team: [...brief.team, newMember] });
+    setName("");
+    setSkillInput("");
+    setSkills([]);
+    setHoursPerWeek("20");
+    show(`Added ${trimmedName}`);
+  };
+
+  const removeMember = (memberId: string) => {
+    const nextTeam = brief.team.filter((m) => m.id !== memberId);
+    const nextTasks = brief.tasks.map((t) =>
+      t.ownerId === memberId ? { ...t, ownerId: null } : t
+    );
+    dispatch({ type: "SET_TEAM", team: nextTeam });
+    dispatch({ type: "SET_TASKS", tasks: nextTasks });
+  };
+
+  const handleSplitWork = async () => {
+    if (confirmedPoints.length === 0 || brief.team.length === 0) return;
+    setSplitting(true);
+    setSplitError(null);
+
+    try {
+      const res = await fetch("/api/team-split", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ points: confirmedPoints, team: brief.team }),
+      });
+
+      const data = (await res.json().catch(() => null)) as
+        | { tasks?: Task[]; error?: { code?: ApiErrorCode; message?: string } }
+        | null;
+
+      if (!res.ok || !data || !Array.isArray(data.tasks)) {
+        const code: ApiErrorCode =
+          data?.error?.code ??
+          (res.status === 429
+            ? "RATE_LIMITED"
+            : res.status === 504
+              ? "AI_TIMEOUT"
+              : res.status === 422
+                ? "AI_INVALID"
+                : res.status === 400
+                  ? "BAD_INPUT"
+                  : "INTERNAL");
+        setSplitError({ code, message: data?.error?.message });
+        return;
+      }
+
+      dispatch({ type: "SET_TASKS", tasks: data.tasks });
+      show(`Split into ${data.tasks.length} tasks`);
+    } catch {
+      setSplitError({
+        code: "INTERNAL",
+        message: "Network error while contacting /api/team-split.",
+      });
+    } finally {
+      setSplitting(false);
+    }
+  };
+
+  const reassignTask = (taskId: string, ownerId: string | null) => {
+    if (ownerId) {
+      const target = brief.team.find((m) => m.id === ownerId);
+      if (!target || target.hoursPerWeek <= 0) {
+        show("Cannot assign tasks to a member with 0 hours/week");
+        return;
+      }
+    }
+    dispatch({ type: "REASSIGN_TASK", taskId, ownerId });
+  };
+
+  const unassignedOrHold = brief.tasks.filter((t) => t.onHold || !t.ownerId);
+
   return (
-    <section className="space-y-6">
-      <h1 className="font-display text-[32px] font-bold leading-10 text-foreground">Team</h1>
-      <Card className="space-y-4 p-6">
-        <Users aria-hidden="true" className="size-8 text-primary" />
-        <p className="font-sans text-base text-foreground">
-          Team members appear here once the brief is handed off.
-        </p>
-        <GlassButton variant="glass" href="/interview">
-          Back to the interview
-        </GlassButton>
+    <section className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:space-y-8">
+      <header className="flex flex-col gap-4 border-b border-border pb-6 sm:flex-row sm:items-end sm:justify-between">
+        <div className="space-y-1.5">
+          <p className="font-sub text-xs uppercase tracking-widest text-muted-foreground">
+            Team Split
+          </p>
+          <h1 className="font-display text-3xl font-bold text-foreground sm:text-4xl">
+            Assign confirmed work
+          </h1>
+          <p className="font-sans text-base text-muted-foreground">
+            Add team members with skills and weekly hours, then split confirmed requirements into
+            lanes.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="primary"
+          disabled={splitting || confirmedPoints.length === 0 || brief.team.length === 0}
+          onClick={() => void handleSplitWork()}
+        >
+          <Split aria-hidden="true" className="size-4" />
+          {splitting ? "Splitting work..." : "Split work"}
+        </Button>
+      </header>
+
+      {confirmedPoints.length === 0 ? (
+        <EmptyState
+          title="No confirmed points to split yet"
+          description="Confirm requirements in Review or Interview before splitting work across the team."
+          action={
+            <GlassButton variant="primary" href="/review">
+              Go to Review
+            </GlassButton>
+          }
+        />
+      ) : null}
+
+      <Card className="space-y-4 rounded-xl p-5 sm:p-6">
+        <h2 className="font-sub text-lg font-semibold text-foreground">Add team member</h2>
+        <form onSubmit={handleAddMember} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="member-name" className="block font-sans text-sm font-medium">
+                Name
+              </label>
+              <Input
+                id="member-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="e.g. Maya"
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="member-hours" className="block font-sans text-sm font-medium">
+                Hours per week
+              </label>
+              <Input
+                id="member-hours"
+                type="number"
+                min={0}
+                max={80}
+                value={hoursPerWeek}
+                onChange={(e) => setHoursPerWeek(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="member-skill" className="block font-sans text-sm font-medium">
+                Skills
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  id="member-skill"
+                  value={skillInput}
+                  onChange={(e) => setSkillInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addSkill();
+                    }
+                  }}
+                  placeholder="e.g. Frontend"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={addSkill}
+                  aria-label="Add skill tag"
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  Add
+                </Button>
+              </div>
+            </div>
+          </div>
+
+          {skills.length > 0 ? (
+            <div className="flex flex-wrap gap-2">
+              {skills.map((skill) => (
+                <Chip
+                  key={skill}
+                  onRemove={() => setSkills((prev) => prev.filter((s) => s !== skill))}
+                  removeLabel={`Remove ${skill}`}
+                >
+                  {skill}
+                </Chip>
+              ))}
+            </div>
+          ) : null}
+
+          <div>
+            <Button type="submit" variant="outline" disabled={!name.trim()}>
+              <UserPlus aria-hidden="true" className="size-4" />
+              Add member
+            </Button>
+          </div>
+        </form>
+
+        {brief.team.length > 0 ? (
+          <ul className="grid gap-3 pt-2 sm:grid-cols-2 lg:grid-cols-3">
+            {brief.team.map((member) => (
+              <li
+                key={member.id}
+                className="flex items-start justify-between gap-3 rounded-xl border border-border bg-elevated/40 p-4"
+              >
+                <div className="space-y-2">
+                  <div>
+                    <p className="font-sans text-base font-semibold text-foreground">
+                      {member.name}
+                    </p>
+                    <p className="font-sans text-xs text-muted-foreground">
+                      {member.hoursPerWeek} hrs/week
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {member.skills.map((skill) => (
+                      <Chip key={skill} variant="outline">
+                        {skill}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Remove ${member.name}`}
+                  onClick={() => removeMember(member.id)}
+                >
+                  <Trash2 aria-hidden="true" className="size-4" />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </Card>
+
+      {splitError ? (
+        <ErrorState
+          code={splitError.code}
+          message={splitError.message}
+          onRetry={() => void handleSplitWork()}
+        />
+      ) : null}
+
+      {splitting ? (
+        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3" aria-busy="true">
+          <Skeleton aria-hidden="true" className="h-48 w-full" />
+          <Skeleton aria-hidden="true" className="h-48 w-full" />
+          <Skeleton aria-hidden="true" className="h-48 w-full" />
+        </div>
+      ) : brief.tasks.length > 0 ? (
+        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {brief.team.map((member) => {
+            const laneTasks = brief.tasks.filter(
+              (t) => !t.onHold && t.ownerId === member.id
+            );
+            return (
+              <Card
+                key={member.id}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={() => {
+                  if (draggedTaskId) {
+                    reassignTask(draggedTaskId, member.id);
+                    setDraggedTaskId(null);
+                  }
+                }}
+                className="flex flex-col gap-3 rounded-xl p-5"
+              >
+                <div className="flex items-baseline justify-between gap-2 border-b border-border pb-3">
+                  <h3 className="font-sub text-base font-semibold text-foreground">
+                    {member.name}
+                  </h3>
+                  <span className="font-sans text-xs text-muted-foreground">
+                    {laneTasks.length} {laneTasks.length === 1 ? "task" : "tasks"} ·{" "}
+                    {member.hoursPerWeek}h/wk
+                  </span>
+                </div>
+                {laneTasks.length === 0 ? (
+                  <p className="font-sans text-sm text-muted-foreground">
+                    No tasks assigned to {member.name}.
+                  </p>
+                ) : (
+                  <ul className="space-y-3">
+                    {laneTasks.map((task) => (
+                      <TaskCard
+                        key={task.id}
+                        task={task}
+                        team={brief.team}
+                        onDragStart={() => setDraggedTaskId(task.id)}
+                        onReassign={(ownerId) => reassignTask(task.id, ownerId)}
+                      />
+                    ))}
+                  </ul>
+                )}
+              </Card>
+            );
+          })}
+
+          <Card
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={() => {
+              if (draggedTaskId) {
+                reassignTask(draggedTaskId, null);
+                setDraggedTaskId(null);
+              }
+            }}
+            className="flex flex-col gap-3 rounded-xl p-5"
+          >
+            <div className="flex items-baseline justify-between gap-2 border-b border-border pb-3">
+              <h3 className="font-sub text-base font-semibold text-foreground">
+                On hold &amp; Unassigned
+              </h3>
+              <span className="font-sans text-xs text-muted-foreground">
+                {unassignedOrHold.length}
+              </span>
+            </div>
+            {unassignedOrHold.length === 0 ? (
+              <p className="font-sans text-sm text-muted-foreground">No blocked tasks.</p>
+            ) : (
+              <ul className="space-y-3">
+                {unassignedOrHold.map((task) => (
+                  <TaskCard
+                    key={task.id}
+                    task={task}
+                    team={brief.team}
+                    onDragStart={() => setDraggedTaskId(task.id)}
+                    onReassign={(ownerId) => reassignTask(task.id, ownerId)}
+                  />
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      ) : null}
     </section>
+  );
+}
+
+function TaskCard({
+  task,
+  team,
+  onDragStart,
+  onReassign,
+}: {
+  task: Task;
+  team: TeamMember[];
+  onDragStart: () => void;
+  onReassign: (ownerId: string | null) => void;
+}) {
+  return (
+    <li
+      draggable={!task.onHold}
+      onDragStart={onDragStart}
+      className={`space-y-3 rounded-xl p-4 ${
+        task.onHold
+          ? "border-2 border-dashed border-muted-foreground bg-elevated/40"
+          : "border border-border bg-card"
+      }`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="font-sans text-xs font-semibold text-muted-foreground">{task.id}</span>
+        {task.onHold ? <StatusChip status="on_hold" /> : null}
+      </div>
+      <p className="font-sans text-sm font-medium text-foreground">{task.title}</p>
+      <div className="flex flex-wrap gap-1.5">
+        {task.pointIds.map((pid) => (
+          <Chip key={pid} variant="outline">
+            {pid}
+          </Chip>
+        ))}
+      </div>
+      {task.onHold && task.reason ? (
+        <p className="font-sans text-xs text-muted-foreground">
+          <strong className="font-semibold text-foreground">Blocking reason:</strong> {task.reason}
+        </p>
+      ) : null}
+      {!task.onHold ? (
+        <div className="space-y-1 pt-1">
+          <label
+            htmlFor={`assign-${task.id}`}
+            className="block font-sans text-xs font-medium text-muted-foreground"
+          >
+            Assign {task.id}
+          </label>
+          <select
+            id={`assign-${task.id}`}
+            value={task.ownerId ?? ""}
+            onChange={(e) => onReassign(e.target.value || null)}
+            className="h-11 w-full rounded-lg border border-input bg-card px-3 font-sans text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <option value="">Unassigned</option>
+            {team.map((m) => (
+              <option key={m.id} value={m.id} disabled={m.hoursPerWeek <= 0}>
+                {m.name} ({m.hoursPerWeek}h/wk)
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+    </li>
   );
 }
