@@ -29,6 +29,7 @@ import {
   sortedBriefs,
   type BriefCollection,
   type BriefEntry,
+  type LoadResult,
 } from "./briefCollection";
 
 /** Legacy key, kept exported for callers that seed v1 data (it is migrated on load). */
@@ -40,7 +41,10 @@ export const SAMPLE_BRIEF: Brief = isValidBrief(bakery)
   ? (bakery as unknown as Brief)
   : createEmptyBrief();
 
+type SaveStatus = "Saving" | "Saved" | "Unsaved" | "Save failed";
+
 type BriefContextValue = {
+  saveStatus: SaveStatus;
   brief: Brief;
   dispatch: (a: Action) => void;
   skippedIds: string[];
@@ -50,6 +54,7 @@ type BriefContextValue = {
 };
 
 export type BriefsContextValue = {
+  saveStatus: SaveStatus;
   /** Sorted by updatedAt, newest first. */
   briefs: BriefEntry[];
   activeId: string | null;
@@ -71,6 +76,15 @@ function initialCollection(initialBrief?: Brief): BriefCollection {
   return { version: 2, activeId: entry.id, briefs: { [entry.id]: entry } };
 }
 
+function downloadBackup(filename: string, data: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([data], { type: "application/json" }));
+  link.download = filename;
+  link.click();
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 0);
+}
+
+/** Hydrate before saving and keep damaged or conflicting storage read-only. */
 export function BriefProvider({
   children,
   initialBrief,
@@ -85,31 +99,94 @@ export function BriefProvider({
   );
   const [skippedIds, setSkippedIds] = useState<string[]>([]);
   const [hydrated, setHydrated] = useState(false);
-  // Set after a v1 -> v2 migration so v1 is removed only once v2 is written.
-  const pendingV1Removal = useRef(false);
+  const [saveStatus, setSaveStatus] = useState<SaveStatus>("Unsaved");
+  const [warning, setWarning] = useState("");
+  const [recovery, setRecovery] = useState<string>();
+  const snapshot = useRef<LoadResult["snapshot"]>(null);
+  const lastSaved = useRef<BriefCollection | null>(collection);
+  const pending = useRef<BriefCollection | null>(null);
 
-  useEffect(() => {
-    if (typeof window === "undefined") return;
+  const pause = useCallback((message: string) => {
+    snapshot.current = null;
+    pending.current = null;
+    setSaveStatus("Unsaved");
+    setWarning(message);
+  }, []);
+
+  const flush = useCallback(() => {
+    const expected = snapshot.current;
+    const latest = pending.current;
+    if (!expected || !latest) return;
+    pending.current = null;
     try {
-      const result = loadCollection(window.localStorage);
-      if (result.collection) {
-        pendingV1Removal.current = result.migrated;
-        rawDispatch({ type: "HYDRATE", collection: result.collection });
+      const ok = saveCollection(window.localStorage, latest, {
+        expected, removeV1: expected.v1 !== null,
+      });
+      if (ok) {
+        snapshot.current = { v2: JSON.stringify(latest), v1: null };
+        lastSaved.current = latest;
+        setSaveStatus("Saved");
+        setWarning("");
+        return;
       }
     } catch {
-      // Never crash on storage problems; keep the in-memory default.
-    } finally {
-      setHydrated(true);
+      // Browsers may deny access to the localStorage getter itself.
     }
+    setSaveStatus("Save failed");
+    setWarning("Save failed. Browser storage changed, is unavailable or is full.");
   }, []);
 
   useEffect(() => {
-    if (!hydrated || typeof window === "undefined") return;
-    const ok = saveCollection(window.localStorage, collection, {
-      removeV1: pendingV1Removal.current,
-    });
-    if (ok) pendingV1Removal.current = false;
-  }, [collection, hydrated]);
+    const unavailable = "Browser storage is unavailable. Changes are not saved.";
+    try {
+      const result = loadCollection(window.localStorage);
+      if (result.collection) {
+        rawDispatch({ type: "HYDRATE", collection: result.collection });
+        lastSaved.current = result.migrated ? null : result.collection;
+      }
+      snapshot.current = result.snapshot;
+      if (!result.snapshot) {
+        setRecovery(result.recovery);
+        pause(result.corrupt
+          ? "Some saved data could not be read. The original is untouched. Changes are not saved."
+          : unavailable);
+      } else if (result.snapshot.v2 !== null) {
+        setSaveStatus("Saved");
+      }
+    } catch {
+      pause(unavailable);
+    }
+    setHydrated(true);
+
+    function onStorage(event: StorageEvent) {
+      const expected = snapshot.current;
+      if (!expected) return;
+      if (event.key === null ||
+        (event.key === STORAGE_KEY_V2 && event.newValue !== expected.v2) ||
+        (event.key === STORAGE_KEY_V1 && expected.v2 === null && event.newValue !== expected.v1)) {
+        pause("Saved briefs changed in another tab. Changes here are not saved.");
+      }
+    }
+    window.addEventListener("storage", onStorage);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener("pagehide", flush);
+      flush();
+    };
+  }, [flush, pause]);
+
+  useEffect(() => {
+    if (!hydrated || !snapshot.current || lastSaved.current === collection) return;
+    pending.current = collection;
+    setSaveStatus("Saving");
+    if (snapshot.current.v1 !== null) {
+      flush();
+      return;
+    }
+    const timer = window.setTimeout(flush, 500);
+    return () => window.clearTimeout(timer);
+  }, [collection, hydrated, flush]);
 
   const active = collection.activeId ? collection.briefs[collection.activeId] : undefined;
   const emptyBrief = useMemo(() => createEmptyBrief(""), []);
@@ -121,9 +198,10 @@ export function BriefProvider({
       type: "BRIEF",
       action,
       now: new Date().toISOString(),
-      id: newId(),
+      id: collection.activeId ?? newId(),
+      targetId: collection.activeId,
     });
-  }, []);
+  }, [collection.activeId]);
 
   const skip = useCallback((pointId: string) => {
     setSkippedIds((prev) => (prev.includes(pointId) ? prev : [...prev, pointId]));
@@ -180,8 +258,8 @@ export function BriefProvider({
   const briefList = useMemo(() => sortedBriefs(collection), [collection]);
 
   const briefValue = useMemo<BriefContextValue>(
-    () => ({ brief, dispatch, skippedIds, skip, clearEverything, hydrated }),
-    [brief, dispatch, skippedIds, skip, clearEverything, hydrated]
+    () => ({ brief, dispatch, skippedIds, skip, clearEverything, hydrated, saveStatus }),
+    [brief, dispatch, skippedIds, skip, clearEverything, hydrated, saveStatus]
   );
 
   const briefsValue = useMemo<BriefsContextValue>(
@@ -189,6 +267,7 @@ export function BriefProvider({
       briefs: briefList,
       activeId: collection.activeId,
       hydrated,
+      saveStatus,
       createBrief,
       openBrief,
       renameBrief,
@@ -199,6 +278,7 @@ export function BriefProvider({
       briefList,
       collection.activeId,
       hydrated,
+      saveStatus,
       createBrief,
       openBrief,
       renameBrief,
@@ -209,11 +289,36 @@ export function BriefProvider({
 
   return (
     <BriefContext.Provider value={briefValue}>
-      <BriefsContext.Provider value={briefsValue}>{children}</BriefsContext.Provider>
+      <BriefsContext.Provider value={briefsValue}>
+        {warning && (
+          <aside role="alert" className="border-b border-border bg-background px-4 py-3 text-sm text-foreground">
+            {warning}
+            {(active || recovery !== undefined) && (
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <span>Backups can contain private information.</span>
+                {active && (
+                  <button type="button" className="min-h-11 underline"
+                    onClick={() => downloadBackup("brief.json", JSON.stringify(brief))}>
+                    Download current brief
+                  </button>
+                )}
+                {recovery !== undefined && (
+                  <button type="button" className="min-h-11 underline"
+                    onClick={() => downloadBackup("briefready-recovery.json", recovery)}>
+                    Download original saved data
+                  </button>
+                )}
+              </div>
+            )}
+          </aside>
+        )}
+        {children}
+      </BriefsContext.Provider>
     </BriefContext.Provider>
   );
 }
 
+/** Read and edit the active brief. */
 export function useBrief(): BriefContextValue {
   const ctx = useContext(BriefContext);
   if (!ctx) {
@@ -222,6 +327,7 @@ export function useBrief(): BriefContextValue {
   return ctx;
 }
 
+/** Manage the current browser collection. */
 export function useBriefs(): BriefsContextValue {
   const ctx = useContext(BriefsContext);
   if (!ctx) {
