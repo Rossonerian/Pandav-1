@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { Check, CheckCircle2, Copy, Download, MessageSquareWarning, Send } from "lucide-react";
+import { Check, CheckCircle2, Copy, Download, Link2, MessageSquareWarning, Send } from "lucide-react";
 import { useBrief } from "@/engine/store/BriefProvider";
 import type { Mode, Point } from "@/engine/types";
 import { ModeSegmentedControl } from "@/components/feedback/ModeTag";
 import { Quote } from "@/components/feedback/Quote";
 import { StatusChip } from "@/components/feedback/StatusChip";
+import { UnderConstruction } from "@/components/wip/UnderConstruction";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -104,6 +105,7 @@ export default function ReadbackPage() {
   const { show } = useToast();
   const [verifiedIds, setVerifiedIds] = useState<string[]>([]);
   const [editingFixId, setEditingFixId] = useState<string | null>(null);
+  const [showLiveLink, setShowLiveLink] = useState(false);
 
   const grouped = useMemo(() => {
     return GROUP_KEYS.map((key) => ({
@@ -225,6 +227,15 @@ export default function ReadbackPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            aria-expanded={showLiveLink}
+            onClick={() => setShowLiveLink((prev) => !prev)}
+          >
+            <Link2 aria-hidden="true" className="size-4" />
+            Share live link
+          </Button>
           <Button type="button" variant="outline" onClick={handleCopySummary}>
             <Copy aria-hidden="true" className="size-4" />
             Copy summary
@@ -235,6 +246,23 @@ export default function ReadbackPage() {
           </Button>
         </div>
       </header>
+
+      {showLiveLink ? (
+        <UnderConstruction
+          feature="client-link"
+          onTry={async () => {
+            try {
+              const res = await fetch("/api/client-link", { method: "POST" });
+              const payload = (await res.json().catch(() => null)) as {
+                message?: string;
+              } | null;
+              show(payload?.message ?? "Client live link is planned for Round 3.");
+            } catch {
+              show("Client live link is planned for Round 3.");
+            }
+          }}
+        />
+      ) : null}
 
       <Card className="space-y-3 rounded-xl p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">

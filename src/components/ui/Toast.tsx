@@ -1,5 +1,4 @@
 "use client";
-// STUB(Divyansh Rai): placeholder until Divyansh Rai lands real impl
 
 import { X } from "lucide-react";
 import {

@@ -11,9 +11,11 @@ import { Card } from "@/components/ui/card";
 import { ErrorState, type ApiErrorCode } from "@/components/ui/error-state";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useToast } from "@/components/ui/Toast";
 import { GlassButton } from "@/components/glass/GlassButton";
+import { UnderConstruction } from "@/components/wip/UnderConstruction";
 import { PageHeader } from "../_components/PageHeader";
 
 /** Below this many characters the request is too thin to analyse. */
@@ -180,15 +182,47 @@ export default function IntakePage() {
           />
         ) : null}
 
-        <RequestForm
-          key={editing ? "edit" : "new"}
-          initialRequest={lastSubmission?.request ?? brief.request}
-          initialIntake={lastSubmission?.intake ?? brief.intake}
-          editing={editing}
-          onSubmit={(reqText, intakeData) => void runExtract(reqText, intakeData)}
-          onSample={loadSample}
-          onCancel={() => setEditing(false)}
-        />
+        <Tabs defaultValue="paste" className="space-y-4">
+          <TabsList className="h-auto flex-wrap gap-1 p-1">
+            <TabsTrigger value="paste" className="min-h-11 px-4">
+              Paste text
+            </TabsTrigger>
+            <TabsTrigger value="import" className="min-h-11 px-4">
+              Voice note or chat export
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="paste">
+            <RequestForm
+              key={editing ? "edit" : "new"}
+              initialRequest={lastSubmission?.request ?? brief.request}
+              initialIntake={lastSubmission?.intake ?? brief.intake}
+              editing={editing}
+              onSubmit={(reqText, intakeData) => void runExtract(reqText, intakeData)}
+              onSample={loadSample}
+              onCancel={() => setEditing(false)}
+            />
+          </TabsContent>
+
+          <TabsContent value="import">
+            <UnderConstruction
+              feature="intake-import"
+              onTry={async () => {
+                try {
+                  const res = await fetch("/api/intake/import", { method: "POST" });
+                  const payload = (await res.json().catch(() => null)) as {
+                    message?: string;
+                  } | null;
+                  show(
+                    payload?.message ?? "Voice & chat intake import is planned for Round 3."
+                  );
+                } catch {
+                  show("Voice & chat intake import is planned for Round 3.");
+                }
+              }}
+            />
+          </TabsContent>
+        </Tabs>
       </section>
     );
   }

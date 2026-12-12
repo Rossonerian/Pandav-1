@@ -29,6 +29,13 @@
   /* Decorative fills only (never text): same amber in both themes. */
   --brand-amber: #f2a93b;
 
+  /* Construction-site / WIP hazard tokens. */
+  --hazard-yellow: #f2a93b;
+  --hazard-ink: #1c1917;
+  --hazard-bg: color-mix(in oklab, var(--brand-amber) 10%, var(--card));
+  --hazard-border: color-mix(in oklab, var(--primary) 45%, var(--border));
+  --hazard-fg: var(--foreground);
+
   --status-confirmed: #3a7549;
   --status-unclear: #8a5a00;
   --status-missing: #b3412a;
@@ -81,4 +88,10 @@
   --glass: color-mix(in oklab, var(--card) 72%, transparent);
   --glass-highlight: color-mix(in oklab, var(--foreground) 12%, transparent);
   --glass-shadow: none;
+
+  --hazard-yellow: #f2a93b;
+  --hazard-ink: #14110f;
+  --hazard-bg: color-mix(in oklab, var(--brand-amber) 14%, var(--card));
+  --hazard-border: color-mix(in oklab, var(--primary) 50%, var(--border));
+  --hazard-fg: var(--foreground);
 }
