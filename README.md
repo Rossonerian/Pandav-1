@@ -2,7 +2,7 @@
 
 BriefReady turns a raw client request into an evidence-backed project brief. Paste a request, verify every requirement against an exact quote from the source, answer one clarifying question at a time, queue client unknowns, review Lock/Flex decisions, and export team lanes and handoff files.
 
-**Try the sample:** Start the app, open [localhost:3000/intake](http://localhost:3000/intake), and click **Use the sample request** to walk through the bakery brief without entering client data.
+**[Open the live BriefReady demo](https://briefready-eta-cyan.vercel.app/intake).** Click **Use the sample request** to try the bakery brief without entering client data.
 
 ## Setup
 
@@ -73,7 +73,7 @@ See [.env.example](./.env.example). Never commit `.env.local` or any secret.
 
 ## Deployment
 
-- **Hosting:** Vercel (`main` → production, `staging` → staging, PRs → preview deployments).
+- **Hosting:** [Production on Vercel](https://briefready-eta-cyan.vercel.app).
 - **CI:** [GitHub Actions](./.github/workflows/ci.yml) runs `typecheck`, `lint`, `test`, `build`, `/api/health` smoke check, and Gitleaks secret scanning.
 - **Runbook:** See [docs/release.md](./docs/release.md) for release promotion and rollback procedures.
 
